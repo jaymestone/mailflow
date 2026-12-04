@@ -1,6 +1,6 @@
 import { findPuzzles, isClosed, ROUTING_CLOSED_KEY, ROUTING_SNAPSHOT_KEY, type Closed, type PuzzleLead, type Stop as CalStop } from "@/lib/routing/clusters";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { batchClear, batchGet, batchUpdate, batchUpdateValues, getSheetTitles, sheetsConfigured, type Cell } from "./sheets";
+import { batchClear, batchGet, batchUpdate, batchUpdateValues, getSheetTitles, getSpreadsheet, sheetsConfigured, type Cell } from "./sheets";
 import { MASTER_SPREADSHEET_ID as SHEET, SHEET_ROSTER, workbookTab } from "./roster";
 import { dateOptions, optionsBlock, OPTIONS_HEADER, type OptionItem } from "./options";
 import {
@@ -20,6 +20,8 @@ import {
   confirmStatus,
   tableDropdowns,
   dayChoices,
+  optionNotes,
+  OPTIONS_NOTE_HEAD,
   venueDropdowns,
   isPlaceholder,
   tableColumns,
@@ -363,6 +365,9 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
   }
   // ---- 2b. On / off the table: every venue talking about each day ---------
   const validationRequests: unknown[] = [];
+  // Rows whose Venue Name already carries an options pop-up from an earlier
+  // pass, so a pop-up whose options are gone gets cleared (and only those).
+  const ownNotes = await readOptionNotes([...books.values()].map((wb) => wb.tab));
   // Rows for the hidden Venue Choices tab the Apps Script reads (see docs/venue-choices.gs).
   const choiceRows: Cell[][] = [];
   const { data: ddSetting } = await supabase.from("app_settings").select("value").eq("key", "workbook_venue_dropdown").maybeSingle();
@@ -407,6 +412,8 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
     writes.push(dd.write);
     const sid = sheetIdOf.get(wb.tab);
     if (sid != null) {
+      // Hover pop-up on Venue Name listing every option for the day (Dec 4).
+      validationRequests.push(...optionNotes(wb, dayChoices(wb, entries), sid, ownNotes.get(wb.tab) ?? new Set()));
       if (venueDropdownsOn) {
         writes.push(...ownShowPlaces(wb));
         const repaired = repairSwitchedRows(wb, entries);
@@ -863,4 +870,18 @@ async function writeVenueChoices(sheetId: number | undefined, rows: Cell[][]) {
   }
   await batchClear(SHEET, [`'${CHOICES_TAB}'!A1:H20000`]);
   await batchUpdateValues(SHEET, [{ range: `'${CHOICES_TAB}'!A1`, values: [["Tab", "Row", "Venue", "Status", "City", "State", "Fee", "Notes"], ...rows] }], "RAW");
+}
+
+/** Rows (1-based) per tab whose Venue Name note is an options pop-up. */
+async function readOptionNotes(tabs: string[]): Promise<Map<string, Set<number>>> {
+  const out = new Map<string, Set<number>>();
+  if (!tabs.length) return out;
+  type Grid = { sheets: { properties: { title: string }; data?: { startRow?: number; rowData?: { values?: { note?: string }[] }[] }[] }[] };
+  const r = await getSpreadsheet<Grid>(SHEET, "sheets(properties.title,data(startRow,rowData.values.note))", tabs.map((t) => `'${t}'!C1:C400`));
+  for (const sh of r.sheets ?? []) {
+    const set = new Set<number>();
+    for (const d of sh.data ?? []) (d.rowData ?? []).forEach((rd, i) => { if ((rd.values?.[0]?.note ?? "").startsWith(OPTIONS_NOTE_HEAD)) set.add((d.startRow ?? 0) + i + 1); });
+    out.set(sh.properties.title, set);
+  }
+  return out;
 }

@@ -596,3 +596,43 @@ export function ownShowPlaces(wb: Workbook): Write[] {
   }
   return writes;
 }
+
+/** First line of every options pop-up; how the tick recognises its own notes
+ * (a note Jayme writes by hand on a Venue Name cell is never touched). */
+export const OPTIONS_NOTE_HEAD = "OPTIONS FOR THIS DAY";
+
+/** Hover pop-up on Venue Name (C) for a day with competing options (Jayme,
+ * Dec 4 2026: switching venues one by one was "janky and not easy to use";
+ * he wanted to "see the whole thing" — venue, city and state, details — and
+ * compare without switching). Lists the venue showing in the row first, then
+ * every other option, strongest first, each as one block:
+ *
+ *   ▸ Firehouse — Columbia, MD
+ *     Hold · $5000 · offer in · next: confirm
+ *
+ * Returns updateCells requests: a note for every day with options, and a
+ * blank note for rows whose old options note no longer applies. */
+export function optionNotes(wb: Workbook, choices: Map<number, DayChoice[]>, sheetId: number, ownNotes: Set<number>): unknown[] {
+  const requests: unknown[] = [];
+  // Same pop-up on Venue Name (C) and on the "N options" count (K).
+  const setNote = (row: number, note: string) => {
+    for (const col of [2, 10])
+      requests.push({ updateCells: { range: { sheetId, startRowIndex: row - 1, endRowIndex: row, startColumnIndex: col, endColumnIndex: col + 1 }, rows: [{ values: [{ note }] }], fields: "note" } });
+  };
+  const block = (venue: string, city: string, state: string, status: string, fee: string, note: string, showing: boolean) => {
+    const where = [city, state].filter(Boolean).join(", ");
+    const head = `▸ ${venue}${where ? ` — ${where}` : ""}${showing ? "  (showing)" : ""}`;
+    const detail = [status, fee, note].map((s) => String(s ?? "").trim()).filter(Boolean).join(" · ");
+    return detail ? `${head}\n   ${detail}` : head;
+  };
+  for (const [row, list] of choices) {
+    if (!list.length) continue;
+    const current = cell(wb, row, 2);
+    const lines = [`${OPTIONS_NOTE_HEAD} (${list.length + (current ? 1 : 0)})${current ? "" : " · none placed yet"}`];
+    if (current) lines.push(block(current, cell(wb, row, 3), cell(wb, row, 4), cell(wb, row, 1), cell(wb, row, 5), cell(wb, row, 6), true));
+    for (const c of list) lines.push(block(c.venue, c.city, c.state, c.status, c.fee, c.note, false));
+    setNote(row, lines.join("\n\n"));
+  }
+  for (const row of ownNotes) if (!choices.get(row)?.length) setNote(row, "");
+  return requests;
+}

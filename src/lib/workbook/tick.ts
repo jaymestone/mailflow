@@ -422,7 +422,7 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
         const choices = dayChoices(wb, entries);
         validationRequests.push(dd.requests[0], ...venueDropdowns(wb, choices, sid));
         for (const list of choices.values()) for (const c of list) choiceRows.push([wb.tab, c.row, c.venue, c.status, c.city, c.state, c.fee, c.note]);
-      } else validationRequests.push(...dd.requests);
+      } else validationRequests.push(dd.requests[0]); // no dropdowns: the options pop-up replaces them (Dec 4)
     }
   }
   if (writes.length) await batchUpdateValues(SHEET, writes, "RAW");

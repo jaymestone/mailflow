@@ -135,6 +135,9 @@ export function blockedDay(wb: Workbook, row: number): string {
     const what = [cell(wb, row, 9), cell(wb, row, 8)].filter(Boolean).join(", ");
     return `own show${what ? `: ${what}` : ""}`;
   }
+  // Since Dec 5 2026 the column takes free text ("Tentative", "teaching"...):
+  // anything the artist wrote there means the day isn't free.
+  if (avail) return `artist: ${avail}${cell(wb, row, 8) ? ` (${cell(wb, row, 8)})` : ""}`;
   if (/^confirmed$/i.test(cell(wb, row, 1)) && venueAt(wb, row)) return `booked: ${venueAt(wb, row)}`;
   return "";
 }

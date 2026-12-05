@@ -184,15 +184,16 @@ export type SendTickResult = {
   }[];
 };
 
-function isWithinSendWindow(sendWindow: {
+export type SendWindow = {
   days: string[];
   start_hour: number;
   end_hour: number;
   timezone: string;
   /** "YYYY-MM-DD": no campaign sends before this local date (Jayme, Nov 25 2026: Thanksgiving pause). */
   paused_until?: string;
-}): boolean {
-  const now = new Date();
+};
+
+export function isWithinSendWindow(sendWindow: SendWindow, now: Date = new Date()): boolean {
   if (sendWindow.paused_until) {
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: sendWindow.timezone }).format(now); // YYYY-MM-DD
     if (today < sendWindow.paused_until) return false;
@@ -209,6 +210,26 @@ function isWithinSendWindow(sendWindow: {
 
   if (!sendWindow.days.includes(weekday ?? "")) return false;
   return hour >= sendWindow.start_hour && hour < sendWindow.end_hour;
+}
+
+/** Which campaigns may send right now (Jayme, Dec 5 2026: Amanda's Europe
+ * pitches should land in a European morning while US campaigns keep the
+ * Denver window). A campaign with its own send_window follows only that
+ * window; every other campaign follows the global one. The global
+ * paused_until (a holiday pause) still stops everything.
+ * Returns null when nothing may send, else the filter for who-is-due. */
+export function windowFilter(
+  global: SendWindow | null | undefined,
+  own: { id: string; send_window: SendWindow }[],
+  now: Date = new Date(),
+): { only_campaigns?: string[]; skip_campaigns?: string[] } | null {
+  const pause = global?.paused_until;
+  const ownOpen = own.filter((c) => isWithinSendWindow({ ...c.send_window, paused_until: c.send_window.paused_until ?? pause }, now));
+  const ownClosed = own.filter((c) => !ownOpen.includes(c));
+  const globalOpen = !global || isWithinSendWindow(global, now);
+  if (globalOpen) return ownClosed.length ? { skip_campaigns: ownClosed.map((c) => c.id) } : {};
+  if (ownOpen.length) return { only_campaigns: ownOpen.map((c) => c.id) };
+  return null;
 }
 
 function fetchPriorSends(supabase: SupabaseClient, member: DueMember) {
@@ -318,7 +339,12 @@ export async function runSendTick(
     const batchLimit =
       typeof settings.send_batch_limit_override === "number" ? settings.send_batch_limit_override : DEFAULT_BATCH_LIMIT;
 
-    if (!opts.ignoreSendWindow && settings.send_window && !isWithinSendWindow(settings.send_window)) {
+    const { data: windowRows } = await supabase.from("campaigns").select("id, send_window").eq("status", "active");
+    const ownWindows = ((windowRows ?? []) as { id: string; send_window: SendWindow | null }[]).filter(
+      (c): c is { id: string; send_window: SendWindow } => Boolean(c.send_window),
+    );
+    const campaignFilter = opts.ignoreSendWindow ? {} : windowFilter(settings.send_window, ownWindows);
+    if (!campaignFilter) {
       result.details.push({ email: "", outcome: "skipped: outside configured send window" });
       return result;
     }
@@ -363,6 +389,7 @@ export async function runSendTick(
 
     const { data: dueMembers } = await supabase.rpc("send_engine_who_is_due", {
       batch_limit: CANDIDATE_FETCH_LIMIT,
+      ...campaignFilter,
     });
     const members: DueMember[] = dueMembers ?? [];
 

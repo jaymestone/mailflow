@@ -36,6 +36,7 @@ export function busyDays(artist: string, year: number, rows: unknown[][]): BusyD
     const place = [city, state].filter(Boolean).join(" ") || where;
     if (/booked|own show/i.test(avail)) out.push({ artist, date, what: `own show${place ? `, ${place}` : ""}` });
     else if (/unavailable|off/i.test(avail)) out.push({ artist, date, what: `unavailable${where ? ` (${where})` : ""}` });
+    else if (avail) out.push({ artist, date, what: `artist marked "${avail}"${where ? ` (${where})` : ""}` });
     else if (/^(confirmed|hold)$/i.test(status)) out.push({ artist, date, what: `${status.toLowerCase()}${venue ? `: ${venue}` : ""}${place ? `, ${place}` : ""}` });
   }
   return out;
@@ -59,12 +60,18 @@ export function calendarFor(cal: Calendars | null, text: string, today = new Dat
   const hay = text.toLowerCase().replace(/\band\b/g, "&");
   const named = [...cal.keys()].filter((k) => hay.includes(k) || hay.includes(k.replace(/^the /, "")));
   if (!named.length) return "";
+  // Jayme, Nov 30 2026: a hold without a formal offer (Roxbury Oct 10) must
+  // not rule out other gigs. Only booked / confirmed / unavailable days are
+  // hard; holds are soft: prefer other dates, but a window may include them.
+  const soft = (d: BusyDay) => /^hold/.test(d.what);
   const blocks = named.map((k) => {
     const days = (cal.get(k) || []).filter((d) => d.date >= today);
     const name = cal.get(k)?.[0]?.artist ?? k;
-    return `${name}: ${days.length ? days.map((d) => `${d.date} ${d.what}`).join("; ") : "nothing booked yet"}`;
+    const hard = days.filter((d) => !soft(d));
+    const holds = days.filter(soft);
+    return `${name}: ${hard.length ? hard.map((d) => `${d.date} ${d.what}`).join("; ") : "nothing booked yet"}${holds.length ? `\n  Soft holds (no formal offer yet): ${holds.map((d) => `${d.date} ${d.what}`).join("; ")}` : ""}`;
   });
-  return `\n\nArtist calendars (from Jayme's workbook). These days are NOT available. Never propose, suggest or ask to hold any of them, and don't offer a window that includes one:\n${blocks.join("\n")}`;
+  return `\n\nArtist calendars (from Jayme's workbook). Booked, confirmed and unavailable days are NOT available: never propose, suggest or ask to hold any of them, and don't offer a window that includes one. Soft holds have no formal offer yet: prefer naming other dates, but a broader window that includes a soft hold is fine, and never drop or narrow an already-pitched window just because of one:\n${blocks.join("\n")}`;
 }
 
 type Deal = { gist?: string | null; sheet_note?: string | null; sheet_next_step?: string | null; sheet_dates?: { start: string; end: string | null; kind: string; artist: string | null }[] | null };

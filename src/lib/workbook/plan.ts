@@ -57,7 +57,8 @@ export const fmtDay = (iso: string) =>
   new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
 export const fmtRange = (d: { start: string; end: string | null }) =>
   d.end && d.end !== d.start ? `${fmtDay(d.start)} – ${fmtDay(d.end)}, ${d.start.slice(0, 4)}` : `${fmtDay(d.start)}, ${d.start.slice(0, 4)}`;
-export const money = (n: number | null | undefined) => (n == null ? "" : `$${n.toLocaleString("en-US")}`);
+// No thousands comma: "$3000" (Jayme, Dec 5 2026).
+export const money = (n: number | null | undefined) => (n == null ? "" : `$${Math.round(n)}`);
 
 export const STATUS_FOR_KIND: Record<string, string> = { confirmed: "Confirmed", hold: "Hold", offered: "Inquiry", asked_about: "Inquiry" };
 

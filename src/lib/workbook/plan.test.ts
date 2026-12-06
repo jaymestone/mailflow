@@ -75,7 +75,7 @@ describe("placeLead", () => {
     const { placement, writes } = placeLead({ ...base, wb, lead: lead({ dates: [{ start: "2027-01-02", end: "2027-01-03", kind: "offered", artist: null }] }) });
     expect(placement).toMatchObject({ kind: "dated", row: 3 });
     expect(writes.map((w) => w.range)).toEqual(["'Rakish 2027 Workbook'!B3:G3", "'Rakish 2027 Workbook'!B4:G4"]);
-    expect(writes[0].values[0]).toEqual(["Inquiry", "Musical Instrument Museum", "Phoenix", "AZ", "$5,900", "MIM wants Rakish. · next: Send hold"]);
+    expect(writes[0].values[0]).toEqual(["Inquiry", "Musical Instrument Museum", "Phoenix", "AZ", "$5900", "MIM wants Rakish. · next: Send hold"]);
     expect(writes[1].values[0][4]).toBe("");
   });
 

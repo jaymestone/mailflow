@@ -331,6 +331,24 @@ export async function harvestReferralFromReply(
     supabase.from("contacts").select("id").ilike("email", email).maybeSingle(),
     supabase.from("suppression").select("email").ilike("email", email).maybeSingle(),
   ]);
+  if (existing && !suppressed) {
+    // The named booker is already a contact, so there's nothing to file.
+    // But they're usually someone whose sequence ended long ago, and
+    // nothing else would ever pitch them again (Arizona Musicfest, Dec
+    // 2026: Patrick pointed to Allan, who sat idle). Flag them for Jayme
+    // instead. Never enrolls anything.
+    try {
+      await flagExistingReferral(supabase, {
+        contactId: (existing as { id: string }).id,
+        referral,
+        senderEmail: args.senderEmail,
+        venue: args.venueContext?.venue ?? null,
+      });
+    } catch {
+      // A flag is a bonus, never a reason to fail the reply tick.
+    }
+    return null;
+  }
   if (existing || suppressed) return null;
 
   const { firstName, lastName } = splitName(cleanReferralName(referral.name));
@@ -357,4 +375,94 @@ export async function harvestReferralFromReply(
   const { error } = await supabase.from("contacts").insert(row);
   if (error) return null;
   return referral.email;
+}
+
+export const BRIEFING_REMINDERS_KEY = "briefing_reminders";
+/** How long a referral stays in the morning briefing. */
+const REFERRAL_REMINDER_DAYS = 14;
+
+export type BriefingReminder = { id: string; from: string; until?: string; title: string; note: string };
+
+/** Today in Denver, as YYYY-MM-DD — the briefing's own calendar. */
+export function denverDate(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Denver" }).format(now);
+}
+
+function addDays(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** The briefing item for a referral that names an existing contact. Pure. */
+export function buildReferralReminder(args: {
+  contactEmail: string;
+  contactName: string | null;
+  venue: string | null;
+  senderEmail: string;
+  evidence: string;
+  today: string;
+}): BriefingReminder {
+  const who = args.contactName ? `${args.contactName} (${args.contactEmail})` : args.contactEmail;
+  return {
+    id: `referral-${args.contactEmail.toLowerCase()}`,
+    from: args.today,
+    until: addDays(args.today, REFERRAL_REMINDER_DAYS),
+    title: `Referral: pitch ${who}${args.venue ? ` at ${args.venue}` : ""}`,
+    note: `${args.senderEmail} pointed us to them: "${args.evidence}". They're already in Mailflow with no live campaign or conversation, so nothing will reach them unless we pitch them directly.`,
+  };
+}
+
+/** Adds the referral to the morning briefing and notes it on the contact,
+ * unless that contact is already being pursued (a live sequence or a
+ * conversation). Touches no campaign_members rows. */
+export async function flagExistingReferral(
+  supabase: SupabaseClient,
+  args: { contactId: string; referral: Referral; senderEmail: string; venue: string | null; today?: string },
+): Promise<"flagged" | "already_live" | "already_flagged"> {
+  const today = args.today ?? denverDate();
+  const { data: c } = await supabase
+    .from("contacts")
+    .select("email, first_name, last_name, venue, notes")
+    .eq("id", args.contactId)
+    .maybeSingle();
+  const contact = c as { email: string; first_name: string | null; last_name: string | null; venue: string | null; notes: string | null } | null;
+  if (!contact) return "already_live";
+
+  const [{ data: convs }, { data: mems }] = await Promise.all([
+    supabase.from("conversations").select("id").eq("contact_id", args.contactId).limit(1),
+    supabase.from("campaign_members").select("campaign_id, current_step").eq("contact_id", args.contactId).eq("member_status", "active"),
+  ]);
+  if ((convs ?? []).length) return "already_live";
+  const active = (mems ?? []) as { campaign_id: string; current_step: number }[];
+  if (active.length) {
+    const { data: tpl } = await supabase
+      .from("campaign_templates")
+      .select("campaign_id, step_number")
+      .in("campaign_id", active.map((m) => m.campaign_id));
+    const maxStep: Record<string, number> = {};
+    for (const t of (tpl ?? []) as { campaign_id: string; step_number: number }[])
+      maxStep[t.campaign_id] = Math.max(maxStep[t.campaign_id] ?? 0, t.step_number);
+    if (active.some((m) => m.current_step < (maxStep[m.campaign_id] ?? 0))) return "already_live";
+  }
+
+  const name = [contact.first_name, contact.last_name].filter((n) => n && n !== NO_NAME).join(" ") || null;
+  const reminder = buildReferralReminder({
+    contactEmail: contact.email,
+    contactName: name,
+    venue: contact.venue ?? args.venue,
+    senderEmail: args.senderEmail,
+    evidence: args.referral.evidence,
+    today,
+  });
+
+  const { data: setting } = await supabase.from("app_settings").select("value").eq("key", BRIEFING_REMINDERS_KEY).maybeSingle();
+  const list = (((setting as { value?: unknown } | null)?.value ?? []) as BriefingReminder[]).slice();
+  if (list.some((r) => r.id === reminder.id)) return "already_flagged";
+  list.push(reminder);
+  await supabase.from("app_settings").upsert({ key: BRIEFING_REMINDERS_KEY, value: list }, { onConflict: "key" });
+
+  const line = `REFERRED ${today}: ${args.senderEmail} says they handle booking. Pitch directly / include in the next re-pitch.`;
+  await supabase.from("contacts").update({ notes: [line, contact.notes].filter(Boolean).join("\n") }).eq("id", args.contactId);
+  return "flagged";
 }

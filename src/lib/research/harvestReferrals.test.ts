@@ -4,6 +4,8 @@ import {
   cleanReferralName,
   shapeContactRows,
   harvestReferralFromReply,
+  buildReferralReminder,
+  flagExistingReferral,
   NO_NAME,
   type HarvestCandidate,
 } from "./harvestReferrals";
@@ -229,5 +231,70 @@ describe("harvestReferralFromReply", () => {
       venueContext: context,
     });
     expect(inserts[0].first_name).toBe("Folks");
+  });
+});
+
+describe("referrals that name an existing contact", () => {
+  const referral = { email: "allan@azmusicfest.org", name: "Allan Naplan", confidence: "high", evidence: "Allan Naplan handles all of the bookings.", isRoleAddress: false } as never;
+
+  function mock(opts: { conversation?: boolean; liveStep?: boolean; existingReminder?: boolean } = {}) {
+    const writes: { table: string; op: string; payload: unknown }[] = [];
+    const contact = { email: "allan@azmusicfest.org", first_name: "Allan", last_name: "Naplan", venue: "Arizona Musicfest", notes: "1,501 - 2,000 seats" };
+    const chain = (data: unknown) => {
+      const q: Record<string, unknown> = {};
+      for (const k of ["select", "eq", "in", "limit"]) q[k] = () => q;
+      q.maybeSingle = async () => ({ data, error: null });
+      q.then = (res: (v: unknown) => unknown) => Promise.resolve({ data, error: null }).then(res);
+      return q;
+    };
+    const client = {
+      from(table: string) {
+        if (table === "contacts")
+          return { ...chain(contact), update: (payload: unknown) => { writes.push({ table, op: "update", payload }); return chain(null); } };
+        if (table === "conversations") return chain(opts.conversation ? [{ id: "cv" }] : []);
+        if (table === "campaign_members") return chain(opts.liveStep ? [{ campaign_id: "k", current_step: 1 }] : [{ campaign_id: "k", current_step: 3 }]);
+        if (table === "campaign_templates") return chain([{ campaign_id: "k", step_number: 3 }]);
+        if (table === "app_settings")
+          return {
+            ...chain({ value: opts.existingReminder ? [{ id: "referral-allan@azmusicfest.org" }] : [] }),
+            upsert: async (payload: unknown) => { writes.push({ table, op: "upsert", payload }); return { error: null }; },
+          };
+        if (table === "campaign_members_insert") throw new Error("must never enroll");
+        throw new Error(`unexpected table ${table}`);
+      },
+    };
+    return { client: client as never, writes };
+  }
+
+  it("builds a two-week briefing item naming the booker and who referred them", () => {
+    const r = buildReferralReminder({ contactEmail: "Allan@azmusicfest.org", contactName: "Allan Naplan", venue: "Arizona Musicfest", senderEmail: "patrick@azmusicfest.org", evidence: "Allan handles bookings.", today: "2026-12-10" });
+    expect(r).toMatchObject({ id: "referral-allan@azmusicfest.org", from: "2026-12-10", until: "2026-12-24" });
+    expect(r.title).toBe("Referral: pitch Allan Naplan (Allan@azmusicfest.org) at Arizona Musicfest");
+    expect(r.note).toContain("patrick@azmusicfest.org");
+  });
+
+  it("flags an idle contact in the briefing and on the contact, without enrolling", async () => {
+    const { client, writes } = mock();
+    expect(await flagExistingReferral(client, { contactId: "c1", referral, senderEmail: "patrick@azmusicfest.org", venue: null, today: "2026-12-10" })).toBe("flagged");
+    expect(writes.map((w) => `${w.table}:${w.op}`)).toEqual(["app_settings:upsert", "contacts:update"]);
+    expect(JSON.stringify(writes[1].payload)).toContain("REFERRED 2026-12-10");
+  });
+
+  it("leaves a contact alone when they're already in a conversation", async () => {
+    const { client, writes } = mock({ conversation: true });
+    expect(await flagExistingReferral(client, { contactId: "c1", referral, senderEmail: "p@x.org", venue: null, today: "2026-12-10" })).toBe("already_live");
+    expect(writes).toHaveLength(0);
+  });
+
+  it("leaves a contact alone when a sequence is still running for them", async () => {
+    const { client, writes } = mock({ liveStep: true });
+    expect(await flagExistingReferral(client, { contactId: "c1", referral, senderEmail: "p@x.org", venue: null, today: "2026-12-10" })).toBe("already_live");
+    expect(writes).toHaveLength(0);
+  });
+
+  it("doesn't flag the same person twice", async () => {
+    const { client, writes } = mock({ existingReminder: true });
+    expect(await flagExistingReferral(client, { contactId: "c1", referral, senderEmail: "p@x.org", venue: null, today: "2026-12-10" })).toBe("already_flagged");
+    expect(writes).toHaveLength(0);
   });
 });

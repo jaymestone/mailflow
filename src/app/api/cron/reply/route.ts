@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { runReplyPollTick } from "@/lib/reply/tick";
 import { recordHeartbeat } from "@/lib/health/heartbeat";
 import { runDrafterTick } from "@/lib/drafting/drafterTick";
+import { runFitTick } from "@/lib/fit/fitCheck";
 
 // The reply poll itself stays well under cron-job.org's 30 s ceiling. The
 // reply drafter rides on this tick *after* the response is sent (so the
@@ -25,6 +26,14 @@ export async function POST(request: Request) {
     try { r = await runDrafterTick(admin); }
     catch (err) { r = { error: err instanceof Error ? err.message : String(err) }; }
     await recordHeartbeat(admin, "drafter-tick", r);
+  });
+  // The artist fit check (src/lib/fit/fitCheck.ts): judges pairings the send
+  // engine is holding, so they can go (or be stopped) on the next send tick.
+  after(async () => {
+    let r: unknown;
+    try { r = await runFitTick(admin, { budgetMs: 150_000 }); }
+    catch (err) { r = { error: err instanceof Error ? err.message : String(err) }; }
+    await recordHeartbeat(admin, "fit-tick", r);
   });
   return NextResponse.json(result);
 }

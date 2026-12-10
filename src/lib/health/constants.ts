@@ -25,5 +25,7 @@ export const EXPECTED_INTERVAL_MINUTES: Record<string, number> = {
   // retired on 2026-10-08 in favour of this.
   // The reply drafter rides on the 5-minute reply tick (Dec 10 2026).
   "drafter-tick": 5,
+  // The artist fit check rides on the same tick (Dec 10 2026).
+  "fit-tick": 5,
   "workbook-tick": 60, // hourly since 2026-11-03, same reason as geocode
 };

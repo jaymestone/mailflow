@@ -365,7 +365,7 @@ describe("runSendTick step-3 variant selection", () => {
   }
 
   /** A step-3 member plus the three alternative bodies for that step. */
-  function variantWorld(clicks: unknown[]) {
+  function variantWorld(clicks: unknown[], artistFit: unknown[] = []) {
     return mockSupabase(
       {
         app_settings: [{ key: "round_robin_cursor", value: -1 }],
@@ -378,6 +378,7 @@ describe("runSendTick step-3 variant selection", () => {
           { campaign_id: "camp-1", step_number: 3, variant: "no_click", subject: "", body: "Last one from me, I promise." },
         ],
         link_clicks: clicks,
+        artist_fit: artistFit,
       },
       {
         send_engine_who_is_due: [
@@ -387,16 +388,46 @@ describe("runSendTick step-3 variant selection", () => {
     );
   }
 
+  const focusedClicks = () => [
+    clickRow("contact-1", "SUMMER CAMARGO", "summer-camargo", "2026-09-10T10:00:00Z"),
+    clickRow("contact-1", "RAKISH", "rakish", "2026-09-10T10:04:00Z"),
+  ];
+  const verdict = (artist: string, v: string) => ({ contact_id: "contact-1", artist, verdict: v });
+
   it("names the artists a focused clicker actually opened", async () => {
-    const supabase = variantWorld([
-      clickRow("contact-1", "SUMMER CAMARGO", "summer-camargo", "2026-09-10T10:00:00Z"),
-      clickRow("contact-1", "RAKISH", "rakish", "2026-09-10T10:04:00Z"),
-    ]);
+    const supabase = variantWorld(focusedClicks(), [verdict("Summer Camargo", "fit"), verdict("Rakish", "approved")]);
 
     const result = await runSendTick(supabase, { dryRun: true, ignoreSendWindow: true });
 
     expect(result.sent).toBe(1);
     expect(result.details[0].variant).toBe("clicked_focused");
+  });
+
+  // Dec 2026: clicks and open dates paired Summer Camargo with Eddie's Attic
+  // and the Hornby Festival. Naming an artist now needs a fit verdict.
+  it("holds an email naming an artist that hasn't passed the fit check", async () => {
+    const result = await runSendTick(variantWorld(focusedClicks(), [verdict("Summer Camargo", "fit")]), { dryRun: true, ignoreSendWindow: true });
+
+    expect(result.sent).toBe(0);
+    expect(result.skippedFitCheck).toBe(1);
+    expect(result.details.at(-1)?.outcome).toBe("held: fit check pending (Rakish)");
+  });
+
+  it("holds an email naming an artist judged a mismatch", async () => {
+    const result = await runSendTick(
+      variantWorld(focusedClicks(), [verdict("Summer Camargo", "no"), verdict("Rakish", "fit")]),
+      { dryRun: true, ignoreSendWindow: true },
+    );
+
+    expect(result.sent).toBe(0);
+    expect(result.details.at(-1)?.outcome).toBe("held: not a fit (Summer Camargo)");
+  });
+
+  it("sends a roster email that names no artist without any fit check", async () => {
+    const result = await runSendTick(variantWorld([]), { dryRun: true, ignoreSendWindow: true });
+
+    expect(result.sent).toBe(1);
+    expect(result.skippedFitCheck ?? 0).toBe(0);
   });
 
   it("uses the broad body, naming nobody, once four artists were opened", async () => {

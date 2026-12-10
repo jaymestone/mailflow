@@ -8,6 +8,8 @@ import { resolveInterest, type ContactInterest, type InterestBucket } from "@/li
 import { wrapEmailHtml } from "@/lib/templates/emailHtml";
 import { formatFromAddress, getAccessToken, sendGmailMessage } from "@/lib/gmail/client";
 import { OAuthTokenRevokedError } from "@/lib/oauth/google";
+import { artistsIn } from "@/lib/fit/artists";
+import { gateDecision, loadVerdicts, queueForCheck, type Verdict } from "@/lib/fit/fitCheck";
 
 // Per-account daily ramp caps (roundRobin.ts) already bound total volume for
 // the day — this constant's only job is pacing *within* a tick: both
@@ -171,6 +173,8 @@ export type SendTickResult = {
   skippedDomainCap: number;
   skippedUnresolvedTemplate: number;
   skippedQueryError: number;
+  /** Held because an artist it names hasn't passed the fit check (src/lib/fit/fitCheck.ts). */
+  skippedFitCheck?: number;
   details: {
     email: string;
     outcome: string;
@@ -420,6 +424,16 @@ export async function runSendTick(
       }
     }
 
+    // Fit verdicts for every candidate, in one query. If they can't be read,
+    // emails that name an artist are held (fail closed): a mismatched pitch
+    // can't be unsent, a held one just goes five minutes later.
+    let fitVerdicts: Map<string, Map<string, Verdict>> | null = null;
+    try {
+      fitVerdicts = await loadVerdicts(supabase, [...new Set(members.map((m) => m.contact_id))]);
+    } catch (err) {
+      result.details.push({ email: "", outcome: `fit verdicts unavailable: ${err instanceof Error ? err.message : String(err)}` });
+    }
+
     const domainsSentThisTick = new Set<string>();
 
     for (const member of members) {
@@ -489,6 +503,33 @@ export async function runSendTick(
         result.skippedUnresolvedTemplate++;
         result.details.push({ email: member.email, outcome: `skipped: unresolved tokens ${unresolved.join(", ")}` });
         continue;
+      }
+
+      // Fit check (src/lib/fit/fitCheck.ts): every artist this email names
+      // must have been judged a fit for this venue on genre, region and fee
+      // scale. Automatic pairings by open dates or clicks sent Summer Camargo
+      // to Eddie's Attic and the Hornby Festival (Dec 2026).
+      const named = artistsIn(`${subject}\n${body}`);
+      if (named.length) {
+        const gate = fitVerdicts ? gateDecision(named, fitVerdicts.get(member.contact_id) ?? new Map()) : null;
+        if (!gate || !gate.send) {
+          result.skippedFitCheck = (result.skippedFitCheck ?? 0) + 1;
+          if (!opts.dryRun && gate) {
+            try {
+              if (gate.missing.length) await queueForCheck(supabase, member.contact_id, gate.missing, member.campaign_member_id);
+              // Already judged a mismatch (perhaps for another campaign):
+              // pause so it stops occupying the candidate pool.
+              else await supabase.from("campaign_members").update({ member_status: "paused" }).eq("id", member.campaign_member_id).eq("member_status", "active");
+            } catch (err) {
+              result.details.push({ email: member.email, outcome: `fit queue failed: ${err instanceof Error ? err.message : String(err)}` });
+            }
+          }
+          result.details.push({
+            email: member.email,
+            outcome: !gate ? "held: fit verdicts unavailable" : gate.missing.length ? `held: fit check pending (${gate.missing.join(", ")})` : `held: not a fit (${gate.held.join(", ")})`,
+          });
+          continue;
+        }
       }
 
       // Every prior successful send for this member, oldest first.

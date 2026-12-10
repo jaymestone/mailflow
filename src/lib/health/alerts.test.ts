@@ -162,8 +162,8 @@ describe("checkAndSendAlerts", () => {
     const { sendGmailMessage } = await import("@/lib/gmail/client");
     vi.mocked(sendGmailMessage).mockClear();
 
-    // 30m ago, expected every 1m.
-    const staleCron = cronWithStale("geocode-tick", 30);
+    // 60m ago, expected every 15m (stale after 3x = 45m).
+    const staleCron = cronWithStale("geocode-tick", 60);
     const upserts: unknown[] = [];
     const supabase = baseSupabase({ cronHealth: staleCron, upserts });
 
@@ -182,7 +182,7 @@ describe("checkAndSendAlerts", () => {
     const { sendGmailMessage } = await import("@/lib/gmail/client");
     vi.mocked(sendGmailMessage).mockClear();
 
-    const staleCron = cronWithStale("geocode-tick", 30);
+    const staleCron = cronWithStale("geocode-tick", 60);
     // Cooldown recorded 1 hour ago -- well inside the 4h window.
     const recentCooldown = [{ key: "alert_cooldown:stale-cron:geocode-tick", value: new Date(Date.now() - 60 * 60_000).toISOString() }];
     const supabase = baseSupabase({ cronHealth: staleCron, cooldownRows: recentCooldown });

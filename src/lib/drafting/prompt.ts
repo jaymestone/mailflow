@@ -52,7 +52,11 @@ export function examplesFor(context: string, n = 12): string {
 
 export function systemPrompt(): string {
   const p = join(process.cwd(), "docs", "reply-playbook.md");
-  return existsSync(p) ? `${BASE_SYSTEM}\n\n=== JAYME'S REPLY PLAYBOOK (follow this closely; it overrides general guidance above where they differ) ===\n\n${readFileSync(p, "utf8")}` : BASE_SYSTEM;
+  const base = existsSync(p) ? `${BASE_SYSTEM}\n\n=== JAYME'S REPLY PLAYBOOK (follow this closely; it overrides general guidance above where they differ) ===\n\n${readFileSync(p, "utf8")}` : BASE_SYSTEM;
+  // Which artists fit which venues (also the send engine's fit check). Only
+  // suggest or offer an artist who fits the venue on genre, region and scale.
+  const fit = join(process.cwd(), "docs", "artist-fit.md");
+  return existsSync(fit) ? `${base}\n\n=== ARTIST FIT (never suggest or offer an artist who doesn't fit this venue) ===\n\n${readFileSync(fit, "utf8")}` : base;
 }
 
 // Past shows by roster artists (docs/venue-history.json, built from each

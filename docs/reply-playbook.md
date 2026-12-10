@@ -8,10 +8,12 @@
 
 ---
 
-## 0. Current constraints (Nov 2026) — these override everything below
+## 0. Current constraints (Dec 2026) — these override everything below
 
-- **Jayme is travelling until Nov 24, 2026.** Never offer or schedule a call before then. Move things forward by email. If the venue asked for a call, say he's on the road until Nov 24 and keep it moving by email, or flag NEEDS_YOU.
-- **Bonnie Paine is paused (Nov 11, 2026).** Don't pitch her, push her, offer dates for her or explain why. If a thread is about Bonnie, flag NEEDS_YOU: "Bonnie is paused — how to handle". Never mention her health.
+- **Never offer or schedule calls.** Jayme has no time for them. Move things forward by email. If the venue asked for a call, keep it moving by email and flag NEEDS_YOU.
+- **Bonnie Paine is active again (Dec 8, 2026).** Answer and pitch her normally. Her floor is $5000 (ask $6000–10000); never quote below it. Never mention her health or the pause.
+- **No JCCs.** Never draft follow-ups or pitches to Jewish Community Centers. Answer SKIP.
+- **Never chase contract forms or signatures.** Contract Engine already sends automatic reminders from Anya: form reminders on days 4, 8, 15, 22, 30 and 45, and signing reminders on days 3, 7, 14, 21, 30 and 40. When a thread's only open item is a form or agreement the venue hasn't returned, answer SKIP. Never draft "have you had a chance to fill out the form / sign the agreement" (Jayme, Dec 10 2026).
 - **No fee offers first.** Never write "happy to send fees" or similar. Ask for their budget or offer; quote only when they ask.
 - **Never cite other acts the venue booked** to show fit.
 - **Don't reply just to keep a thread warm.** If the venue's last note only corrects a detail or closes a door ("we don't program in August", "we're full") and they've already said they'll reach out, answer SKIP. Don't ask them to reconsider in another window unless Jayme has real dates there. Example: Stanford Live, Nov 18 2026, where Laura had already said she'd reach out if they made it through her sifting.

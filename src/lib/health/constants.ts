@@ -23,5 +23,7 @@ export const EXPECTED_INTERVAL_MINUTES: Record<string, number> = {
   // The booking spreadsheet (artist workbooks, Leads, Routing), every 15
   // minutes. notion-sync-tick was watched here until the Notion board was
   // retired on 2026-10-08 in favour of this.
+  // The reply drafter rides on the 5-minute reply tick (Dec 10 2026).
+  "drafter-tick": 5,
   "workbook-tick": 60, // hourly since 2026-11-03, same reason as geocode
 };

@@ -192,6 +192,7 @@ export async function runConversationSummarizeTick(
           sheet_interest: summary.sheet_interest ?? null,
           sheet_routing_area: summary.sheet_routing_area ?? null,
           sheet_note: summary.sheet_note ?? null,
+          sheet_note_artist: summary.sheet_note_artist ?? null,
           sheet_next_step: summary.sheet_next || null,
           // Only fill the venue from the summary when the contact record
           // did not already supply one -- the catalogue name is the one

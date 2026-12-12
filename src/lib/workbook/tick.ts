@@ -8,6 +8,7 @@ import {
   fmtDay,
   fmtRange,
   placeLead,
+  leadFor,
   promoteLead,
   withdrawLead,
   relocateLead,
@@ -138,6 +139,7 @@ type Conv = {
   sheet_interest: string | null;
   sheet_routing_area: string | null;
   sheet_note: string | null;
+  sheet_note_artist: string | null;
   sheet_next_step: string | null;
   sheet_assigned_artist: string | null;
   sheet_placements: Placement[] | null;
@@ -218,7 +220,7 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
     await readAll<Conv>(
       supabase,
       "conversations",
-      "id, thread_key, venue, region, fee_amount, last_message_at, last_direction, contact_id, gmail_thread_ids, summarized_at, sheet_artists, sheet_dates, sheet_window, sheet_interest, sheet_routing_area, sheet_note, sheet_next_step, sheet_assigned_artist, sheet_placements, sheet_synced_at",
+      "id, thread_key, venue, region, fee_amount, last_message_at, last_direction, contact_id, gmail_thread_ids, summarized_at, sheet_artists, sheet_dates, sheet_window, sheet_interest, sheet_routing_area, sheet_note, sheet_note_artist, sheet_next_step, sheet_assigned_artist, sheet_placements, sheet_synced_at",
       (q) => q.eq("is_live", true),
     )
   );
@@ -272,6 +274,7 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
       routingArea: c.sheet_routing_area,
       note: c.sheet_note ?? "",
       nextStep: c.sheet_next_step,
+      noteArtist: c.sheet_note_artist,
     };
     return {
       c,
@@ -307,9 +310,10 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
     for (const prior of placements) {
       const wb = books.get(prior.artist);
       if (!wb || !("row" in prior) || prior.tab !== wb.tab) continue;
-      const up = confirmStatus({ artist: prior.artist, wb, prior, lead: v.lead });
+      const lead = leadFor(v.lead, prior.artist);
+      const up = confirmStatus({ artist: prior.artist, wb, prior, lead });
       writes.push(...up);
-      const res = evictBlocked({ artist: prior.artist, wb, prior, lead: v.lead, bookings, today });
+      const res = evictBlocked({ artist: prior.artist, wb, prior, lead, bookings, today });
       if (!res) continue;
       placements.splice(placements.indexOf(prior), 1, res.placement);
       writes.push(...res.writes);
@@ -329,16 +333,17 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
       const wb = books.get(artist);
       if (!wb) continue;
       const prior = placements.find((p) => p.artist === artist);
+      const lead = leadFor(v.lead, artist);
       if (prior) {
         if ("row" in prior && prior.tab === wb.tab) {
-          const moved = relocateLead({ artist, wb, prior, lead: v.lead, bookings, today });
+          const moved = relocateLead({ artist, wb, prior, lead, bookings, today });
           if (moved) {
             placements.splice(placements.indexOf(prior), 1, moved.placement);
             writes.push(...moved.writes);
             result.placed++;
             continue;
           }
-          const promoted = promoteLead({ artist, wb, prior, lead: v.lead, bookings, today });
+          const promoted = promoteLead({ artist, wb, prior, lead, bookings, today });
           if (promoted) {
             placements.splice(placements.indexOf(prior), 1, promoted.placement);
             writes.push(...promoted.writes);
@@ -346,7 +351,7 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
             continue;
           }
           const kept = carriedParts(prior.note);
-          const note = joinNote(kept.booked, v.lead.note, ...kept.extra, nextPart(v.lead.nextStep));
+          const note = joinNote(kept.booked, lead.note, ...kept.extra, nextPart(lead.nextStep));
           const w = refreshNote(wb, prior, note);
           if (w) {
             writes.push(w);
@@ -356,7 +361,7 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
         }
         continue;
       }
-      const { placement, writes: w } = placeLead({ artist, wb, lead: v.lead, bookings, today });
+      const { placement, writes: w } = placeLead({ artist, wb, lead, bookings, today });
       placements.push(placement);
       writes.push(...w);
       if (w.length) result.placed++;
@@ -384,10 +389,10 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
         if (d.artist ? d.artist !== artist : !v.lead.artists.includes(artist)) continue;
         if (settled && d.kind !== "confirmed") continue;
         if (d.kind === "confirmed" && bookings.some((b) => b.artist === artist && b.range && b.range[0] <= (d.end ?? d.start) && d.start <= b.range[1] && !sameVenue(b.venue, v.lead.venue))) continue;
-        items.push({ venue: v.lead.venue, city: v.lead.city, state: v.lead.state, fee: v.lead.artists.length > 1 ? null : v.lead.fee, kind: d.kind, start: d.start, end: d.end, note: v.lead.note, next: v.lead.nextStep ?? "", last: (v.c.last_message_at ?? "").slice(0, 10), link: v.link, off: v.lead.interest === "talk_later" ? "not now" : false });
+        items.push({ venue: v.lead.venue, city: v.lead.city, state: v.lead.state, fee: v.lead.artists.length > 1 ? null : v.lead.fee, kind: d.kind, start: d.start, end: d.end, note: leadFor(v.lead, artist).note, next: leadFor(v.lead, artist).nextStep ?? "", last: (v.c.last_message_at ?? "").slice(0, 10), link: v.link, off: v.lead.interest === "talk_later" ? "not now" : false });
       }
     }
-    for (const c of all) if (c.sheet_interest === "declined" && c.venue) for (const d of c.sheet_dates ?? []) if (d.artist ? d.artist === artist : (c.sheet_artists ?? []).includes(artist)) items.push({ venue: c.venue, city: "", state: "", fee: null, kind: "declined", start: d.start, end: d.end, note: c.sheet_note ?? "", next: "", last: (c.last_message_at ?? "").slice(0, 10), link: "", off: "passed" });
+    for (const c of all) if (c.sheet_interest === "declined" && c.venue) for (const d of c.sheet_dates ?? []) if (d.artist ? d.artist === artist : (c.sheet_artists ?? []).includes(artist)) items.push({ venue: c.venue, city: "", state: "", fee: null, kind: "declined", start: d.start, end: d.end, note: c.sheet_note_artist && c.sheet_note_artist !== artist ? "" : c.sheet_note ?? "", next: "", last: (c.last_message_at ?? "").slice(0, 10), link: "", off: "passed" });
     const block = optionsBlock(artist, dateOptions({ artist, wb, items, bookings, today }));
     if (block.values.length) { optionArtists.push(artist); optionValues.push(...block.values); optionKinds.push(...block.kinds); }
     const add = (venue: string, lead: Pick<Lead, "artists" | "dates" | "fee"> & Partial<Pick<Lead, "city" | "state" | "note" | "nextStep">>, off: TableEntry["off"]) => {
@@ -403,7 +408,7 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
       }
     };
     // "Talk later" means not this time: the dates they discussed are off the table.
-    for (const v of view) add(v.lead.venue, v.lead, v.lead.interest === "talk_later" ? "not now" : false);
+    for (const v of view) add(v.lead.venue, leadFor(v.lead, artist), v.lead.interest === "talk_later" ? "not now" : false);
     for (const c of all) if (c.sheet_interest === "declined" && c.venue) add(c.venue, { artists: c.sheet_artists ?? [], dates: c.sheet_dates ?? [], fee: null }, "passed");
     // K shows a count with every competing option in a dropdown (Nov 19).
     // Once the Venue Choices script is installed, the dropdown moves to

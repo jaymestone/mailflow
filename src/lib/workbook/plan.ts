@@ -174,7 +174,20 @@ export type Lead = {
   routingArea: string | null;
   note: string;
   nextStep: string | null;
+  /** The artist note/nextStep belong to; null = every artist on the lead. */
+  noteArtist?: string | null;
 };
+
+/**
+ * The lead as one artist's workbook should see it. A thread about two artists
+ * carries one terms note; when it belongs to the other artist, this artist's
+ * row gets no note (Mineral Point, Dec 12 2026: the Little Mercies' "$3500
+ * agreed" showed on Summer Camargo's Sep 11 hold).
+ */
+export function leadFor(lead: Lead, artist: string): Lead {
+  if (!lead.noteArtist || lead.noteArtist === artist || !lead.artists.includes(lead.noteArtist)) return lead;
+  return { ...lead, note: "", nextStep: null, fee: null };
+}
 
 export type Placement =
   | { artist: string; tab: string; row: number; venue: string; note: string; kind: "dated" | "undated" }

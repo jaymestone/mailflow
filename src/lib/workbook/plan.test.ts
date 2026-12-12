@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cityStateFromAddress, initialsMatch, parseMasterDate, placeLead, promoteLead, readBookings, withdrawLead, refreshNote, sameVenue, tableColumns, toWorkbook, type Lead } from "./plan";
+import { cityStateFromAddress, initialsMatch, parseMasterDate, placeLead, leadFor, promoteLead, readBookings, withdrawLead, refreshNote, sameVenue, tableColumns, toWorkbook, type Lead } from "./plan";
 
 /** A 2027 workbook in miniature: header, Jan 1-10 as date serials, then the
  * "no date yet" header at the row after. */
@@ -377,5 +377,19 @@ describe("ownShowPlaces", () => {
       { range: "'Rakish 2027 Workbook'!D3:E3", values: [["Baltimore", "MD"]] },
       { range: "'Rakish 2027 Workbook'!D4:E4", values: [["Baltimore", "MD"]] },
     ]);
+  });
+});
+
+describe("leadFor", () => {
+  const lead = { venue: "Mineral Point Opera House", city: "", state: "", fee: 3500, artists: ["The Little Mercies", "Summer Camargo"], dates: [], window: null, interest: "specific_date", routingArea: null, note: "$3500 agreed + lodging", nextStep: "send contract", noteArtist: "The Little Mercies" };
+  it("keeps the terms on the artist they belong to", () => {
+    expect(leadFor(lead, "The Little Mercies").note).toBe("$3500 agreed + lodging");
+  });
+  it("keeps another artist's terms off this artist's row", () => {
+    const l = leadFor(lead, "Summer Camargo");
+    expect([l.note, l.nextStep, l.fee]).toEqual(["", null, null]);
+  });
+  it("shares the note when it isn't tied to one artist", () => {
+    expect(leadFor({ ...lead, noteArtist: null }, "Summer Camargo").note).toBe("$3500 agreed + lodging");
   });
 });

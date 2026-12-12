@@ -56,6 +56,8 @@ export type ThreadSummary = {
   sheet_interest: string;
   sheet_routing_area: string | null;
   sheet_note: string;
+  /** The roster artist sheet_note's terms belong to, or null when they apply to every artist named. */
+  sheet_note_artist: string | null;
   /** Terse next step for the sheet ("answer tech Qs"), "" if none. */
   sheet_next: string;
   /** Where the venue is, only when the thread states it or the venue is unambiguous. */
@@ -74,7 +76,7 @@ const SCHEMA = {
   additionalProperties: false,
   required: [
     "gist", "next_action", "fee_amount", "fee_note", "artist", "venue", "is_agreed", "is_small",
-    "sheet_artists", "sheet_dates", "sheet_window", "sheet_interest", "sheet_routing_area", "sheet_note", "sheet_next", "venue_city", "venue_state", "venue_facts", "capacity", "capacity_min",
+    "sheet_artists", "sheet_dates", "sheet_window", "sheet_interest", "sheet_routing_area", "sheet_note", "sheet_note_artist", "sheet_next", "venue_city", "venue_state", "venue_facts", "capacity", "capacity_min",
   ],
   properties: {
     gist: {
@@ -177,6 +179,10 @@ const SCHEMA = {
     sheet_note: {
       type: "string",
       description: "Jayme's booking-sheet note: decision facts only, as terse fragments joined by ' · ', never a sentence, max 50 characters. Money first, and say whether it is an OFFER (the venue named the figure), a QUOTE (Jayme named it, not yet accepted), AGREED, or a range/budget. Then at most one deal-shaping fact (co-bill, door deal, workshop incl., small budget, needs tour). No people's names, no venue name, no dates, no artist names. Good: '$600 offer', '$3500 agreed', '$6000 quote', 'Budget $1.5–4k', '70/30 door · co-bill', 'No fee yet · small budget'. Empty string if nothing decision-relevant.",
+    },
+    sheet_note_artist: {
+      type: ["string", "null"],
+      description: "When the thread discusses more than one roster artist and the money/terms in sheet_note belong to only one of them, that artist's name exactly as in sheet_artists (e.g. '$3500 agreed' was for The Little Mercies while another artist is only on hold). Null when sheet_note is empty, when only one artist is discussed, or when the terms apply to every artist named. sheet_note and sheet_next must then describe only that artist's deal.",
     },
     sheet_next: {
       type: "string",

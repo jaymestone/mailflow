@@ -14,6 +14,19 @@ Jayme's words on a bad pairing (Summer Camargo to Eddie's Attic, Dec 2026): "It'
 - **Scale:** emerging acts don't go to big, prestigious centres, and well-paid acts don't go to tiny low-fee rooms.
 - **Region:** the artist needs a plausible way to get there. That means routing nearby, or a venue big enough to anchor the trip. Remote or far-flung places need a strong reason.
 
+## Jayme's calls on doubtful cases (Dec 14 2026)
+He reviewed 1155 "unsure" pairings by type. The goal of every pitch: **put something in front of them that can get to a deal.** A surefire single artist is great. When one artist could easily get a no, pitch the whole roster or three or four picks instead.
+- **Genre fits and routing works, only pay is unknown:** fit. Pitch it.
+- **Genre fits and they could pay, but it's off the artist's routing:** fit. Festivals and good-paying rooms anchor trips.
+- **Universities whose presenting series is unclear:** fit. Pitch them.
+- **Couldn't tell what the organization is:** these are almost always festivals. Judge them as festivals by their name and region; don't answer "unsure" just because it's unfamiliar.
+- **Not really a music venue (libraries, gardens, museums, community and cultural centres, school districts):** pitching them can't hurt. Fit unless the genre is clearly wrong.
+- **Town and city series and free summer concerts:** fit, but prefer artists with summer routing in that area.
+- **Small volunteer-run folk series, house concerts and coffeehouses:** fit for The Little Mercies, Amanda Pascali, Rakish and Lily Henley only.
+- **Overseas (Europe/UK) festivals and venues:** never one or two named artists. Answer "no" for a single named artist; these get the whole roster.
+- **Big mainstream theatres and PACs that rarely book this music:** never a single artist. Answer "no" for one named artist alone; these get the whole roster or three or four picks.
+- **Jorge Glem & Sam Reider are never the lead artist** for anything. Their management is difficult and turns down a lot. Mention them only within a roster or a list of picks.
+
 ## Summer Camargo
 - **Who:** New York jazz trumpet player, composer and bandleader. You may know her from the Saturday Night Live band. Never a vocalist.
 - **Fits:**
@@ -142,6 +155,7 @@ Jayme's words on a bad pairing (Summer Camargo to Eddie's Attic, Dec 2026): "It'
   - universities;
   - listening rooms.
 - **Not a fit:** bluegrass, old-time or Celtic events; rock.
+- **Never the lead artist** (Jayme, Dec 14 2026): management is difficult and declines a lot. Only within a roster or a list of picks.
 
 ## Lily Henley
 - **Who:** singer and fiddler performing Sephardic (Ladino) songs in a folk setting.

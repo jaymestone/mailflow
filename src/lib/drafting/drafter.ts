@@ -99,6 +99,9 @@ export async function loadDrafterContext(supabase: SupabaseClient, opts: { when?
   };
 }
 
+/** app_settings key: conversations that never get a follow-up draft. */
+export const NO_FOLLOWUP_KEY = "drafter_no_followup";
+
 const CONV_COLS = "id,venue,artist,status,status_override,thread_key,gmail_thread_ids,last_message_at,contact_id,gist,sheet_note,sheet_dates,contacts(email,city,state,country,lat,lng)";
 
 /** The conversations a drafting pass should look at, most recent first. */
@@ -112,6 +115,16 @@ export async function selectConversations(supabase: SupabaseClient, opts: { mode
   if (error) throw new Error(`conversations: ${error.message}`);
   let todo = (convs || []).filter((c: any) => !/@jaymestone(agency)?\.com::/.test(c.thread_key) && (c.status_override || c.status) !== "parked");
   if (opts.exclude?.size) todo = todo.filter((c: any) => !opts.exclude!.has(String(c.venue || "").toLowerCase()));
+  // Threads Jayme said to stop following up on (Chandler Center/Samir and
+  // Green Box/Jorge & Sam, Dec 14 2026: "you keep making drafts"). A thread
+  // can't just be parked when it also carries a confirmed show (Green Box
+  // has the Tropicales' Jul 17 close), so the list lives in app_settings
+  // as [{ id: conversationId, why }]. Their own replies still get drafts.
+  if (mode !== "reply") {
+    const { data: skip } = await supabase.from("app_settings").select("value").eq("key", NO_FOLLOWUP_KEY).maybeSingle();
+    const ids = new Set(((skip?.value as { id: string }[] | null) ?? []).map((x) => x.id));
+    if (ids.size) todo = todo.filter((c: any) => !ids.has(c.id));
+  }
   if (opts.onlyVenues?.length) todo = todo.filter((c: any) => opts.onlyVenues!.some((v) => String(c.venue || "").toLowerCase().includes(v)));
   if (mode === "followups") {
     // Don't stack a check-in on top of a campaign email this venue just got or is about to get.

@@ -113,7 +113,20 @@ export async function selectConversations(supabase: SupabaseClient, opts: { mode
   cq = mode !== "reply" ? cq.eq("last_direction", "outbound").lt("last_message_at", since) : cq.eq("last_direction", "inbound").gte("last_message_at", since);
   const { data: convs, error } = await cq.order("last_message_at", { ascending: false });
   if (error) throw new Error(`conversations: ${error.message}`);
-  let todo = (convs || []).filter((c: any) => !/@jaymestone(agency)?\.com::/.test(c.thread_key) && (c.status_override || c.status) !== "parked");
+  // Threads whose draft went stale (rankDrafts.ts) are redrafted whatever
+  // their age, then dropped from the queue.
+  let extra: any[] = [];
+  if (mode === "reply") {
+    const { data: q } = await supabase.from("app_settings").select("value").eq("key", "drafter_redraft").maybeSingle();
+    const threads = (q?.value as string[] | null) ?? [];
+    if (threads.length) {
+      const { data: rc } = await supabase.from("conversations").select(CONV_COLS).eq("is_live", true).eq("last_direction", "inbound").overlaps("gmail_thread_ids", threads);
+      extra = (rc || []).filter((c: any) => !(convs || []).some((x: any) => x.id === c.id));
+      await supabase.from("app_settings").upsert({ key: "drafter_redraft", value: [] }, { onConflict: "key" });
+      log(`${extra.length} stale-draft threads queued for a redraft`);
+    }
+  }
+  let todo = [...(convs || []), ...extra].filter((c: any) => !/@jaymestone(agency)?\.com::/.test(c.thread_key) && (c.status_override || c.status) !== "parked");
   if (opts.exclude?.size) todo = todo.filter((c: any) => !opts.exclude!.has(String(c.venue || "").toLowerCase()));
   // Threads Jayme said to stop following up on (Chandler Center/Samir and
   // Green Box/Jorge & Sam, Dec 14 2026: "you keep making drafts"). A thread

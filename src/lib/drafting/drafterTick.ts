@@ -17,6 +17,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { loadDrafterContext, selectConversations, conversationsById, draftOne, type DraftMode, type DraftResult } from "@/lib/drafting/drafter";
 import { requeueStudioSlots } from "@/lib/drafting/studioSlots";
+import { rankDrafts } from "@/lib/drafting/rankDrafts";
 
 export const DRAFTER_STATE_KEY = "drafter_state";
 export const DRAFTER_ENABLED_KEY = "drafter_enabled";
@@ -28,6 +29,7 @@ const CALL_TIMEOUT_MS = 75_000; // per Claude call; a thread makes at most two
 const LEASE_MS = 300_000;
 const CONCURRENCY = 2;
 const MAX_ATTEMPTS = 2;
+const RANK_START_MS = 15_000; // ranking only starts on a fresh tick
 const STALE_RUN_MS = 6 * 36e5; // an unfinished run older than this is dropped
 
 type Step = { mode: DraftMode; days: number };
@@ -43,6 +45,8 @@ export type DrafterRun = {
   errors: { venue: string; error: string }[];
   finishedAt?: string;
   studio?: { tracked: number; slots: number } | { error: string };
+  /** Drafts re-saved most important on top (rankDrafts.ts), the run's last step. */
+  rank?: { ranked: number; resaved: number; skippedRecent: number } | { error: string };
 };
 export type DrafterState = { run?: DrafterRun; lockUntil?: string; history?: Omit<DrafterRun, "queue" | "attempts">[] };
 
@@ -132,7 +136,14 @@ export async function runDrafterTick(supabase: SupabaseClient, now = new Date())
       const prev = (await getSetting<unknown[]>(supabase, DRAFT_ORIGINALS_KEY)) ?? [];
       await setSetting(supabase, DRAFT_ORIGINALS_KEY, [...prev, ...originals].slice(-500));
     }
-    if (run.stepIdx >= run.steps.length) {
+    // Last step: order the Drafts folder by importance (Jayme, Dec 14 2026).
+    // It takes a minute or two, so it gets a tick of its own.
+    if (run.stepIdx >= run.steps.length && !run.rank && Date.now() - t0 < RANK_START_MS) {
+      try { const r = await rankDrafts(supabase); run.rank = { ranked: r.ranked, resaved: r.resaved, skippedRecent: r.skippedRecent }; }
+      catch (e) { run.rank = { error: String((e as Error)?.message || e).slice(0, 200) }; }
+      await save();
+    }
+    if (run.stepIdx >= run.steps.length && run.rank) {
       try { run.studio = await requeueStudioSlots(supabase, run.drafted.map((d) => d.draftId)); }
       catch (e) { run.studio = { error: String((e as Error)?.message || e).slice(0, 200) }; }
       run.finishedAt = new Date().toISOString();

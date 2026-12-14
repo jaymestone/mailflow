@@ -15,6 +15,7 @@ vi.mock("@/lib/drafting/drafter", () => ({
 }));
 const requeue = vi.fn(async () => ({ tracked: 3, slots: 6 }));
 vi.mock("@/lib/drafting/studioSlots", () => ({ requeueStudioSlots: (...a: unknown[]) => requeue(...(a as [])) }));
+vi.mock("@/lib/drafting/rankDrafts", () => ({ rankDrafts: async () => ({ ranked: 3, resaved: 3, skippedRecent: 0, order: [] }) }));
 
 import { runDrafterTick, currentSlot, denverNow, DRAFTER_STATE_KEY, type DrafterState } from "./drafterTick";
 

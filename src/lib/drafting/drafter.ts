@@ -8,6 +8,8 @@
 // drafts in the existing stone@ thread. Nothing is sent: each draft opens
 // with an approval line, and the studio send slots only send drafts where
 // Jayme deleted it (send_gmail_drafts' requireRemoved).
+import { PLACEHOLDER, linkForm, parseTerms, formUrlFor } from "./contractForm";
+import { ROSTER } from "./prompt";
 import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAccessToken, encodeHeaderWord } from "@/lib/gmail/client";
@@ -235,15 +237,26 @@ export async function draftOne(ctx: DrafterContext, c: any, mode: DraftMode, day
       m = textOut.match(/NEEDS_YOU:\s*(.*)\n-{3,}\n([\s\S]*)/);
       if (!m) return { ...base, skipped: "model output unparsed (stale check-in)" };
     }
-    const needs = m[1].trim(); const body = noFeeComma(m[2].trim());
+    let needs = m[1].trim(); let body = noFeeComma(m[2].trim());
     if (/^SKIP\b/i.test(body)) return { ...base, skipped: "no reply needed" };
-    const none = /^none$/i.test(needs);
-    const approve = none ? ctx.approveLine : `${ctx.approveLine} — NEEDS YOU: ${needs}`;
     if (ctx.dry) return { ...base, needsYou: needs, skipped: "dry run: " + body.slice(0, 120) };
     // Another pass (the Mac job, a manual run) may have drafted this thread meanwhile.
     if ((await draftedThreads(ctx.token)).has(threadId)) return { ...base, skipped: "already has a draft" };
     const lastTheirs = [...msgs].reverse().find((x) => !addrs(x.from).some((a) => OWN.test(a)))!;
     const to = addrs(lastTheirs.from)[0];
+    // Acceptances: create the Contract Engine form and link it (contractForm.ts).
+    if (PLACEHOLDER.test(body)) {
+      try {
+        const termsOut = await ask(ctx, `${intro}${dealFor(c)}\n\nJayme is accepting this offer. Reply with only JSON: {"artist": exact roster name, "venue": venue or series name as the contract should show it, "showDate": "YYYY-MM-DD", "guarantee": number in dollars or null, "contactName": the booker's full name or null}. Use null for anything the thread doesn't state; never guess the date.`);
+        const terms = parseTerms(termsOut, ROSTER);
+        if (!terms) throw new Error("terms unclear");
+        body = linkForm(body, await formUrlFor(ctx.supabase, c.id, terms, to));
+      } catch (e) {
+        needs = `${/^none$/i.test(needs) ? "" : needs + "; "}form not created (${(e as Error).message}), replace [FORM LINK]`;
+      }
+    }
+    const none = /^none$/i.test(needs);
+    const approve = none ? ctx.approveLine : `${ctx.approveLine} — NEEDS YOU: ${needs}`;
     const cc = [...new Set(msgs.flatMap((x) => [...addrs(x.from), ...addrs(x.to), ...addrs(x.cc)]))].filter((a) => a !== to && !OWN.test(a) && !/mailer-daemon|noreply|no-reply/.test(a));
     const subject = /^re:/i.test(last.subject) ? last.subject : `Re: ${last.subject}`;
     const boundary = `dr_${Math.random().toString(36).slice(2)}`;

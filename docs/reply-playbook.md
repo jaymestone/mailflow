@@ -240,7 +240,7 @@ Frame it as something he needs to plan, not as a service he's offering. He made 
 ## 7. Offers, holds & closing a deal
 
 **Evidence is limited.**
-- **Accepting an offer** is always NEEDS_YOU, since he decides. When he has accepted, his wording is: "Offer accepted. I'm so glad this worked out. Please fill out this form <contracts link>, and my assistant Anya will send over an agreement." He follows this with any backline or rider ask, e.g. "As for backline, could you provide a guitar amp, bass amp, drum set, and congas?" The form link is unique to each booking, so leave it as [FORM LINK] for him.
+- **Accepting an offer** is always NEEDS_YOU, since he decides. When he has accepted, his wording is: "Offer accepted. I'm so glad this worked out. Please fill out this form <contracts link>, and my assistant Anya will send over an agreement." He follows this with any backline or rider ask, e.g. "As for backline, could you provide a guitar amp, bass amp, drum set, and congas?" The form link is unique to each booking: write [FORM LINK] and Mailflow creates the Contract Engine form and swaps in the link.
 - **Holds.** "Could you hold [date] for us?" and "Could you hold all three dates for The Little Mercies… while I work on some routing options?"
 - **When the deal is accepted, keep it short and celebratory:**
   - "Wonderful. Thanks, Carey!"

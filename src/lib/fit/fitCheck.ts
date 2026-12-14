@@ -21,6 +21,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
+import { syncFitSheet, fitSheetUrl } from "./reviewSheet";
 import { BRIEFING_REMINDERS_KEY, denverDate, type BriefingReminder } from "@/lib/research/harvestReferrals";
 
 export const FIT_TABLE = "artist_fit";
@@ -110,7 +111,12 @@ export async function runFitTick(supabase: SupabaseClient, opts: { anthropic?: A
   const budget = opts.budgetMs ?? 120_000;
   const { data: pending, error } = await supabase.from(FIT_TABLE).select("contact_id,artist,campaign_member_id").eq("verdict", "pending").order("created_at").limit(BATCH * 4);
   if (error) throw new Error(`artist_fit: ${error.message}`);
-  if (!pending?.length) return { status: "idle" };
+  if (!pending?.length) {
+    let sheet: Record<string, unknown> = {};
+    try { sheet = await syncFitSheet(supabase); } catch (e) { sheet = { error: (e as Error).message }; }
+    if ((sheet as { applied?: number }).applied) await refreshReviewReminder(supabase);
+    return { status: "idle", sheet };
+  }
   const byContact = new Map<string, FitRow[]>();
   for (const r of pending as FitRow[]) if (byContact.size < BATCH || byContact.has(r.contact_id)) byContact.set(r.contact_id, [...(byContact.get(r.contact_id) || []), r]);
   const ids = [...byContact.keys()];
@@ -145,29 +151,25 @@ export async function runFitTick(supabase: SupabaseClient, opts: { anthropic?: A
       }
     }
   }));
-  if (changed) await refreshReviewReminder(supabase);
-  return { status: "checked", contacts: ids.length, ...counts, ms: Date.now() - t0 };
+  // Jayme's Approve/Drop calls from the Fit Check tab; never fails the tick.
+  let sheet: Record<string, unknown> = {};
+  try { sheet = await syncFitSheet(supabase); } catch (e) { sheet = { error: (e as Error).message }; }
+  if (changed || (sheet as { applied?: number }).applied) await refreshReviewReminder(supabase);
+  return { status: "checked", contacts: ids.length, ...counts, sheet, ms: Date.now() - t0 };
 }
 
-/** One morning-briefing item listing the pairings the fit check is holding. */
+/** One short morning-briefing line pointing at the Fit Check tab (reviewSheet.ts). */
 export async function refreshReviewReminder(supabase: SupabaseClient) {
-  const since = new Date(Date.now() - 14 * 864e5).toISOString();
-  const { data: held } = await supabase.from(FIT_TABLE).select("contact_id,artist,verdict,reason,contacts(venue,city,state)").in("verdict", ["no", "unsure"]).gte("checked_at", since).order("checked_at", { ascending: false }).limit(200);
-  const rows = (held ?? []) as unknown as (FitRow & { contacts: { venue?: string; city?: string; state?: string } | null })[];
-  const line = (r: (typeof rows)[number]) => `${r.artist} → ${r.contacts?.venue || "?"}${r.contacts?.state ? ` (${[r.contacts.city, r.contacts.state].filter(Boolean).join(", ")})` : ""}: ${r.reason}`;
-  const unsure = rows.filter((r) => r.verdict === "unsure");
-  const no = rows.filter((r) => r.verdict === "no");
+  const { count } = await supabase.from(FIT_TABLE).select("contact_id", { count: "exact", head: true }).eq("verdict", "unsure");
   const { data: setting } = await supabase.from("app_settings").select("value").eq("key", BRIEFING_REMINDERS_KEY).maybeSingle();
   let list = (((setting as { value?: unknown } | null)?.value ?? []) as BriefingReminder[]).filter((r) => r.id !== REVIEW_REMINDER_ID);
-  if (rows.length) {
-    const today = denverDate();
+  if (count) {
+    let url = "";
+    try { url = await fitSheetUrl(); } catch { /* sheets unavailable: the line still says where */ }
     list = [...list, {
-      id: REVIEW_REMINDER_ID, from: today, until: denverDate(new Date(Date.now() + 3 * 864e5)),
-      title: `Fit check held ${rows.length} pitch${rows.length === 1 ? "" : "es"}${unsure.length ? ` (${unsure.length} need your call)` : ""}`,
-      note: [
-        unsure.length ? `Need your call. Tell Claude "approve" or "drop" for each:\n${unsure.slice(0, 25).map(line).join("\n")}` : "",
-        no.length ? `Stopped as mismatches (say if any should go anyway):\n${no.slice(0, 25).map(line).join("\n")}` : "",
-      ].filter(Boolean).join("\n\n"),
+      id: REVIEW_REMINDER_ID, from: denverDate(), until: denverDate(new Date(Date.now() + 3 * 864e5)),
+      title: `Fit check: ${count} pitch${count === 1 ? "" : "es"} need your call`,
+      note: `Open the Fit Check tab in [MASTER] Tour Dates${url ? ` (${url})` : ""} and pick Approve or Drop in the first column. Mailflow applies it within a few minutes. Clear mismatches are stopped automatically and aren't listed.`,
     }];
   }
   await supabase.from("app_settings").upsert({ key: BRIEFING_REMINDERS_KEY, value: list }, { onConflict: "key" });

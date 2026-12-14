@@ -25,6 +25,7 @@ He reviewed 1155 "unsure" pairings by type. The goal of every pitch: **put somet
 - **Small volunteer-run folk series, house concerts and coffeehouses:** fit for The Little Mercies, Amanda Pascali, Rakish and Lily Henley only.
 - **Overseas (Europe/UK) festivals and venues:** never one or two named artists. Answer "no" for a single named artist; these get the whole roster.
 - **Big mainstream theatres and PACs that rarely book this music:** never a single artist. Answer "no" for one named artist alone; these get the whole roster or three or four picks.
+- **Cultural and heritage presenters** (heritage museums, ethnic cultural centres, diaspora organizations) get the artist from their tradition. Samir Langus suits Arab, North African and Muslim organizations; Amanda Pascali suits Italian and Italian-American ones; Lily Henley suits Sephardic and Jewish ones, though never a JCC; Charlie & The Tropicales suit Caribbean and Latin ones. Other artists are "no" there unless the presenter clearly programs beyond its own culture. Samir never goes to Jewish organizations. (Jayme, Dec 14 2026: The Little Mercies to the Arab American National Museum was a bad fit.)
 - **Jorge Glem & Sam Reider are never the lead artist** for anything. Their management is difficult and turns down a lot. Mention them only within a roster or a list of picks.
 
 ## Summer Camargo

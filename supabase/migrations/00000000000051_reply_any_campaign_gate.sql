@@ -52,7 +52,7 @@ as $$
           im.matched_campaign_id = cm.campaign_id
           -- A reply to any other campaign after this member was enrolled
           -- answers for this one too (bounces aside).
-          or (im.received_at >= cm.added_at and coalesce(im.classification_category, '') <> 'bounce')
+          or (im.received_at >= cm.added_at and im.classification_category is distinct from 'bounce')
         )
     )
     and (

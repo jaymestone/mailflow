@@ -19,7 +19,7 @@ He reviewed 1155 "unsure" pairings by type. The goal of every pitch: **put somet
 - **Genre fits and routing works, only pay is unknown:** fit. Pitch it.
 - **Genre fits and they could pay, but it's off the artist's routing:** fit. Festivals and good-paying rooms anchor trips.
 - **Universities whose presenting series is unclear:** fit. Pitch them.
-- **Couldn't tell what the organization is:** these are almost always festivals. Judge them as festivals by their name and region; don't answer "unsure" just because it's unfamiliar.
+- **Unfamiliar names:** if the name makes it obvious it's a festival ("Fest", "Festival", "Music Fest"), judge it as a festival. Otherwise treat it as a regular venue and judge it the usual way. Don't answer "unsure" just because the name is unfamiliar.
 - **Not really a music venue (libraries, gardens, museums, community and cultural centres, school districts):** pitching them can't hurt. Fit unless the genre is clearly wrong.
 - **Town and city series and free summer concerts:** fit, but prefer artists with summer routing in that area.
 - **Small volunteer-run folk series, house concerts and coffeehouses:** fit for The Little Mercies, Amanda Pascali, Rakish and Lily Henley only.

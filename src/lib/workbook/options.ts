@@ -47,12 +47,25 @@ export function formalOffer(note: string): boolean {
 }
 const maxDays = (kind: string) => (kind === "asked_about" || kind === "declined" ? 4 : 15);
 
+const STOP = new Set(["the", "of", "and", "at", "&", "for", "a"]);
+/** Two names for one venue on the same day: "West Genesee Central Schools
+ * jazz festival" (the workbook) and "West Genesee Jazz Festival (West
+ * Genesee High School)" (the thread) showed as two options (Jayme, Dec 16
+ * 2026). Same first two significant words = same venue; only ever used
+ * within one artist's day, where two different venues sharing them is
+ * vanishingly unlikely. */
+export function sameLead(a: string, b: string): boolean {
+  const key = (v: string) => v.toLowerCase().replace(/[^a-z0-9& ]+/g, " ").split(/\s+/).filter((w) => w && !STOP.has(w)).slice(0, 2);
+  const [x, y] = [key(a), key(b)];
+  return x.length === 2 && y.length === 2 && x[0] === y[0] && x[1] === y[1] && x.join("").length >= 8;
+}
+
 export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionItem[]; bookings: Booking[]; today: string }): OptionRow[] {
   const { artist, wb, items, bookings, today } = opts;
   const rows: OptionRow[] = [];
   const add = (r: Omit<OptionRow, "rank" | "off" | "status"> & { key: string }) => {
     const [status, rank] = LABEL[r.key] ?? [r.key, 5];
-    const same = rows.find((x) => x.iso === r.iso && sameVenue(x.venue, r.venue));
+    const same = rows.find((x) => x.iso === r.iso && (sameVenue(x.venue, r.venue) || sameLead(x.venue, r.venue)));
     if (same) {
       // One venue, one row per date: keep the firmest status and fill gaps.
       if (rank < same.rank) Object.assign(same, { status, rank, off: rank >= 8 });

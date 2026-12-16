@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formalOffer, dateOptions, optionsBlock } from "./options";
+import { formalOffer, sameLead, dateOptions, optionsBlock } from "./options";
 import { toWorkbook } from "./plan";
 
 function workbook(extra: Record<number, unknown[]> = {}) {
@@ -41,5 +41,13 @@ describe("formalOffer", () => {
     expect(formalOffer("they offered $1750 gtd")).toBe(true);
     expect(formalOffer("we quoted $3000; no offer yet")).toBe(false);
     expect(formalOffer("asked for an offer")).toBe(false);
+  });
+});
+
+describe("sameLead", () => {
+  it("matches two names for one venue", () => {
+    expect(sameLead("West Genesee Central Schools jazz festival", "West Genesee Jazz Festival (West Genesee High School)")).toBe(true);
+    expect(sameLead("City Opera House", "Town Hall")).toBe(false);
+    expect(sameLead("The Freight", "Freight & Salvage")).toBe(false);
   });
 });

@@ -30,6 +30,10 @@ const ST: Record<string, [string, number, string, string]> = {
 };
 const ORANGE = "#e37400";
 export const ACTIONS = ["Remove", "Hold", "Confirmed"] as const;
+/** What an untouched Action cell shows: a blank dropdown only shows its
+ * arrow on hover, and Jayme couldn't find it ("I don't see an action
+ * button"). Picking it again means "no change". */
+export const NO_ACTION = "▾ change";
 export type Override = { artist: string; iso: string; venue: string; action: (typeof ACTIONS)[number]; at: string };
 
 export function dayByDayTab(artist: string): string {
@@ -108,7 +112,7 @@ export function dayByDayRequests(opts: { artist: string; sheetId: number; rows: 
   type C = Record<string, unknown>;
   const C = (s: string, f: C = {}, tf: C = {}): C => ({ userEnteredValue: { stringValue: s }, userEnteredFormat: { wrapStrategy: "WRAP", verticalAlignment: "MIDDLE", horizontalAlignment: "LEFT", textFormat: { fontFamily: "Roboto", fontSize: 9, ...tf }, ...f } });
   const ink = (h: string) => ({ foregroundColorStyle: { rgbColor: hex(h) } });
-  const actionCell = (): C => ({ ...C("", { backgroundColor: hex("#fafafa") }, ink("#c5221f")), dataValidation: { condition: { type: "ONE_OF_LIST", values: ACTIONS.map((v) => ({ userEnteredValue: v })) }, strict: true, showCustomUi: true } });
+  const actionCell = (): C => ({ ...C(NO_ACTION, { backgroundColor: hex("#f1f3f4") }, ink("#5f6368")), dataValidation: { condition: { type: "ONE_OF_LIST", values: [NO_ACTION, ...ACTIONS].map((v) => ({ userEnteredValue: v })) }, strict: true, showCustomUi: true } });
   const rows: C[][] = [];
   const merges: [number, number, number, number][] = [];
   const heights: number[] = [];
@@ -219,5 +223,5 @@ export function dayByDayRequests(opts: { artist: string; sheetId: number; rows: 
 /** What the tab shows, for skipping a rewrite when nothing changed. */
 export function dayByDayKey(rows: OptionRow[], undated: Undated[], today: string, end: string, available: Map<string, string> = new Map()): string {
   const days = dayByDayDays(rows);
-  return JSON.stringify([3, today, end, [...available], [...days].map(([iso, l]) => [iso, l.map((r) => [r.status, r.venue, r.where, r.fee, r.note.slice(0, 300), r.next.slice(0, 150)])]), undated]);
+  return JSON.stringify([4, today, end, [...available], [...days].map(([iso, l]) => [iso, l.map((r) => [r.status, r.venue, r.where, r.fee, r.note.slice(0, 300), r.next.slice(0, 150)])]), undated]);
 }

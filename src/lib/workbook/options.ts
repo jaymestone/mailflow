@@ -83,7 +83,7 @@ export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionI
     if (iso < today) continue;
     const r = wb.grid[row - 1] ?? [];
     const venue = String(r[2] ?? "").trim();
-    if (venue && !/^(fill( in)?|open|tbd|\?+)$/i.test(venue) && !(fromThread(venue) && !/^✓ Confirmed in Master/.test(String(r[6] ?? "")))) {
+    if (venue && !/^(fill( in)?|open|tbd|\?+)$/i.test(venue) && !(fromThread(venue) && !/^(confirmed|hold|offer)/i.test(String(r[1] ?? "").trim()))) {
       const st = String(r[1] ?? "").trim().toLowerCase();
       add({ key: st === "confirmed" ? "confirmed" : st === "hold" ? "hold" : st === "offer" ? "offered" : "asked_about", iso, venue, where: [r[3], r[4]].filter(Boolean).join(", "), fee: String(r[5] ?? ""), note: String(r[6] ?? ""), next: "", last: "", link: "" });
     }

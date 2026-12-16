@@ -103,7 +103,7 @@ async function addTab(id, title, index) {
     const my = await addTab(id, "My dates", 2);
     if (my.created) {
       await sheets.spreadsheets.batchUpdate({ spreadsheetId: id, requestBody: { requests: [
-        ...listRequests(my.sid, ["Date", "End date (optional)", "Type", "Venue", "City, ST", "Notes"], [120, 140, 110, 240, 160, 380], [[2, ["Own show", "Unavailable", "Tentative"]]], [0, 1]),
+        ...listRequests(my.sid, ["Date", "End date (optional)", "Type", "Venue", "City, ST", "Notes"], [120, 140, 110, 240, 160, 380], [[2, ["Own show", "Unavailable", "Tentative", "Available"]]], [0, 1]),
         { updateSheetProperties: { properties: { sheetId: my.sid, tabColor: hex("#6a1b9a") }, fields: "tabColor" } },
       ] } });
       if (seed[artist]?.length) await sheets.spreadsheets.values.update({ spreadsheetId: id, range: "'My dates'!A2", valueInputOption: "USER_ENTERED", requestBody: { values: seed[artist] } });

@@ -99,7 +99,7 @@ const undatedStatus = (s: string) => (/hold/i.test(s) ? "Hold" : /confirm/i.test
  * row heights, the Action dropdowns). The tab must exist; whatever was on it
  * is cleared first. `editable` is Jayme's copy: an Action column on the left
  * and a hidden key column on the right. */
-export function dayByDayRequests(opts: { artist: string; sheetId: number; rows: OptionRow[]; undated?: Undated[]; today: string; end: string; updated: string; editable?: boolean }): unknown[] {
+export function dayByDayRequests(opts: { artist: string; sheetId: number; rows: OptionRow[]; undated?: Undated[]; available?: Map<string, string>; today: string; end: string; updated: string; editable?: boolean }): unknown[] {
   const { artist, sheetId, today, end } = opts;
   const ed = opts.editable !== false;
   const off = ed ? 1 : 0; // column shift for the Action column
@@ -165,7 +165,8 @@ export function dayByDayRequests(opts: { artist: string; sheetId: number; rows: 
         : C("");
       const edge = C("", { backgroundColor: hex(contested ? ORANGE : lead ? lead[2] : "#ffffff") });
       if (!o) {
-        rows.push(full([dateCell, edge]));
+        const avail = opts.available?.get(iso);
+        rows.push(full(avail ? [dateCell, edge, C(""), C(avail.slice(0, 120), {}, { italic: true, ...ink("#137333") })] : [dateCell, edge]));
         heights.push(18);
         continue;
       }
@@ -216,7 +217,7 @@ export function dayByDayRequests(opts: { artist: string; sheetId: number; rows: 
 }
 
 /** What the tab shows, for skipping a rewrite when nothing changed. */
-export function dayByDayKey(rows: OptionRow[], undated: Undated[], today: string, end: string): string {
+export function dayByDayKey(rows: OptionRow[], undated: Undated[], today: string, end: string, available: Map<string, string> = new Map()): string {
   const days = dayByDayDays(rows);
-  return JSON.stringify([2, today, end, [...days].map(([iso, l]) => [iso, l.map((r) => [r.status, r.venue, r.where, r.fee, r.note.slice(0, 300), r.next.slice(0, 150)])]), undated]);
+  return JSON.stringify([3, today, end, [...available], [...days].map(([iso, l]) => [iso, l.map((r) => [r.status, r.venue, r.where, r.fee, r.note.slice(0, 300), r.next.slice(0, 150)])]), undated]);
 }

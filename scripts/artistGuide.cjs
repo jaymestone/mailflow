@@ -38,7 +38,7 @@ const content = (artist) => [
   ["bar", "MY DATES (YOURS TO EDIT)"],
   ["row", "What it is", "A plain list of your own shows and days you can't play. Add a line at the bottom; it shows up on Day by day (yours and Jayme's) within 15 minutes."],
   ["row", "Date / End date", "The day, e.g. Mar 5, 2027. For a run of days, fill in End date too; otherwise leave it blank."],
-  ["row", "Type", "Own show, Unavailable, or Tentative (a show of yours that isn't firm yet)."],
+  ["row", "Type", "Own show, Unavailable, Tentative (a show of yours that isn't firm yet), or Available (a window you'd especially like gigs in; it doesn't block anything)."],
   ["row", "Venue, City, Notes", "For your own shows: the venue and city (e.g. Asheville, NC), plus anything Jayme should know."],
   ["row", "Changing or removing", "Edit or delete the line. The day frees up on the next update."],
   ["blank"],

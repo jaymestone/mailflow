@@ -16,9 +16,9 @@ export const ADD_HEADER = ["Artist", "Date", "End date (optional)", "Status", "V
 export const ADD_STATUSES = ["Confirmed", "Hold", "Offer", "Asked", "Own show", "Unavailable"];
 export const MY_TAB = "My dates";
 export const MY_HEADER = ["Date", "End date (optional)", "Type", "Venue", "City, ST", "Notes"];
-export const MY_TYPES = ["Own show", "Unavailable", "Tentative"];
+export const MY_TYPES = ["Own show", "Unavailable", "Tentative", "Available"];
 
-export type Entry = { artist: string; start: string; end: string; kind: "confirmed" | "hold" | "offered" | "asked_about" | "booked" | "unavailable"; tentative?: boolean; venue: string; where: string; fee: string; note: string };
+export type Entry = { artist: string; start: string; end: string; kind: "confirmed" | "hold" | "offered" | "asked_about" | "booked" | "unavailable" | "available"; tentative?: boolean; venue: string; where: string; fee: string; note: string };
 
 /** A sheet date (serial number, or text like "Mar 5, 2027") as YYYY-MM-DD. */
 export function isoOf(v: Cell | undefined, year = new Date().getUTCFullYear()): string {
@@ -30,7 +30,7 @@ export function isoOf(v: Cell | undefined, year = new Date().getUTCFullYear()): 
   return Number.isNaN(t) ? "" : new Date(t - new Date(t).getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
 }
 
-const KIND: Record<string, Entry["kind"]> = { confirmed: "confirmed", hold: "hold", offer: "offered", asked: "asked_about", "own show": "booked", tentative: "booked", unavailable: "unavailable" };
+const KIND: Record<string, Entry["kind"]> = { confirmed: "confirmed", hold: "hold", offer: "offered", asked: "asked_about", "own show": "booked", tentative: "booked", unavailable: "unavailable", available: "available" };
 
 export function parseAddRows(rows: Cell[][]): Entry[] {
   const out: Entry[] = [];
@@ -68,6 +68,7 @@ const days = (a: string, b: string) => {
 export function overlayEntries(wb: Workbook, entries: Entry[]): OptionItem[] {
   const items: OptionItem[] = [];
   for (const e of entries) {
+    if (e.kind === "available") continue; // a note, never a busy day
     const outside: string[] = [];
     for (const iso of days(e.start, e.end)) {
       const row = wb.rowOfIso.get(iso);
@@ -88,6 +89,14 @@ export function overlayEntries(wb: Workbook, entries: Entry[]): OptionItem[] {
       items.push({ venue: e.venue || (e.kind === "unavailable" ? "Unavailable" : "Own show"), city: city ?? "", state: state ?? "", fee: e.fee ? Number(e.fee.replace(/[^\d.]/g, "")) || null : null, kind: e.kind, start: iso, end: null, note: e.tentative ? ["Tentative", e.note].filter(Boolean).join(" · ") : e.note, next: "", last: "", link: "", off: false, exact: true });
   }
   return items;
+}
+
+/** "Available" lines (Amanda: "great time for us to do shows"): a note on
+ * the day, never a block. */
+export function availableNotes(entries: Entry[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const e of entries) if (e.kind === "available") for (const iso of days(e.start, e.end)) out.set(iso, ["Available", e.where, e.note].filter(Boolean).join(" · "));
+  return out;
 }
 
 /** The workbook's "INTERESTED VENUES — NO DATE YET" list. */

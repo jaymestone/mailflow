@@ -146,7 +146,7 @@ const SCHEMA = {
         },
       },
       description:
-        "Specific calendar dates on the table for a performance (festival dates, a requested night, an offered date). Only dates someone actually wrote. Not follow-up dates or deadlines. Dates without a year mean the next occurrence after the message was sent.",
+        "Specific calendar dates on the table for a performance (festival dates, a requested night, an offered date). Only dates someone actually wrote. Not follow-up dates or deadlines. A venue's season or series calendar sent for reference (its full list of concert nights) is not on the table: leave it out unless the venue says a particular night is open for one of our artists. Dates offered for an artist who then passed don't carry over to other artists the venue asks about later. Dates without a year mean the next occurrence after the message was sent.",
     },
     sheet_window: {
       type: ["string", "null"],

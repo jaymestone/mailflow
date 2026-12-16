@@ -20,12 +20,16 @@ export type OptionItem = {
   last: string; // YYYY-MM-DD of last message
   link: string;
   off: false | "passed" | "not now";
+  /** Typed by a person (Add a date / My dates): trust the kind as given,
+   * and show it even outside the workbook's year. */
+  exact?: boolean;
 };
 
 export type OptionRow = { iso: string; status: string; venue: string; where: string; fee: string; note: string; next: string; last: string; link: string; rank: number; off: boolean };
 
 const LABEL: Record<string, [string, number]> = {
   booked: ["Booked (own show)", 0],
+  unavailable: ["Unavailable", 0],
   confirmed: ["Confirmed", 1],
   hold: ["Hold", 2],
   offered: ["Offer / open for them", 3],
@@ -47,7 +51,6 @@ export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionI
   const { artist, wb, items, bookings, today } = opts;
   const rows: OptionRow[] = [];
   const add = (r: Omit<OptionRow, "rank" | "off" | "status"> & { key: string }) => {
-    if (r.key === "offered" || r.key === "asked_about") r.key = formalOffer(r.note) ? "offered" : "asked_about";
     const [status, rank] = LABEL[r.key] ?? [r.key, 5];
     const same = rows.find((x) => x.iso === r.iso && sameVenue(x.venue, r.venue));
     if (same) {
@@ -65,9 +68,11 @@ export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionI
     const venue = String(r[2] ?? "").trim();
     if (venue && !/^(fill( in)?|open|tbd|\?+)$/i.test(venue)) {
       const st = String(r[1] ?? "").trim().toLowerCase();
-      add({ key: st === "confirmed" ? "confirmed" : st === "hold" ? "hold" : "asked_about", iso, venue, where: [r[3], r[4]].filter(Boolean).join(", "), fee: String(r[5] ?? ""), note: String(r[6] ?? ""), next: "", last: "", link: "" });
+      add({ key: st === "confirmed" ? "confirmed" : st === "hold" ? "hold" : st === "offer" ? "offered" : "asked_about", iso, venue, where: [r[3], r[4]].filter(Boolean).join(", "), fee: String(r[5] ?? ""), note: String(r[6] ?? ""), next: "", last: "", link: "" });
     }
-    if (/^booked/i.test(String(r[7] ?? ""))) add({ key: "booked", iso, venue: String(r[9] ?? "").trim() || "Own show", where: String(r[8] ?? ""), fee: "", note: "", next: "", last: "", link: "" });
+    const avail = String(r[7] ?? "").trim();
+    if (/^unavail/i.test(avail)) add({ key: "unavailable", iso, venue: String(r[9] ?? "").trim() || "Unavailable", where: String(r[8] ?? ""), fee: "", note: "", next: "", last: "", link: "" });
+    else if (avail) add({ key: "booked", iso, venue: String(r[9] ?? "").trim() || "Own show", where: String(r[8] ?? ""), fee: "", note: /^tentative/i.test(avail) ? "Tentative" : "", next: "", last: "", link: "" });
   }
   for (const b of bookings) {
     if (b.artist !== artist || !b.range) continue;
@@ -75,10 +80,12 @@ export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionI
   }
   for (const it of items) {
     const days = eachDay(it.start, it.end);
-    if (days.length > maxDays(it.kind)) continue;
-    const key = it.kind === "declined" ? "passed" : it.off || it.kind;
+    if (days.length > (it.exact ? 120 : maxDays(it.kind))) continue;
+    let key = it.kind === "declined" ? "passed" : it.off || it.kind;
+    // A venue naming its figure is an offer; anything else is an ask.
+    if (!it.exact && (key === "offered" || key === "asked_about")) key = formalOffer(it.note) ? "offered" : "asked_about";
     for (const iso of days) {
-      if (iso < today || !wb.rowOfIso.has(iso)) continue;
+      if (iso < today || (!it.exact && !wb.rowOfIso.has(iso))) continue;
       add({ key, iso, venue: it.venue, where: [it.city, it.state].filter(Boolean).join(", "), fee: it.fee == null ? "" : `$${it.fee}`, note: it.note, next: it.next, last: it.last, link: it.link });
     }
   }

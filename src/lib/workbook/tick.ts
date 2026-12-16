@@ -1,9 +1,10 @@
 import { findPuzzles, isClosed, ROUTING_CLOSED_KEY, ROUTING_SNAPSHOT_KEY, type Closed, type PuzzleLead, type Stop as CalStop } from "@/lib/routing/clusters";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { batchClear, batchGet, batchUpdate, batchUpdateReplies, batchUpdateValues, getSheetTitles, getSpreadsheet, sheetsConfigured, type Cell } from "./sheets";
-import { MASTER_SPREADSHEET_ID as SHEET, SHEET_ROSTER, workbookTab } from "./roster";
+import { ARTIST_FILES, MASTER_SPREADSHEET_ID as SHEET, SHEET_ROSTER, workbookTab } from "./roster";
 import { dateOptions, optionsBlock, OPTIONS_HEADER, type OptionItem, type OptionRow } from "./options";
-import { dayByDayKey, dayByDayRequests, dayByDayTab } from "./daybyday";
+import { ACTIONS, applyOverrides, dayByDayKey, dayByDayRequests, dayByDayTab, type Override } from "./daybyday";
+import { ADD_TAB, MY_TAB, overlayEntries, parseAddRows, parseMyRows, undatedRows, type Entry } from "./entries";
 import { createHash } from "node:crypto";
 import {
   eachDay,
@@ -188,6 +189,7 @@ async function readAll<T>(supabase: SupabaseClient, table: string, cols: string,
 }
 
 export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Date } = {}): Promise<WorkbookTickResult> {
+  const started = Date.now();
   const now = opts.now ?? new Date();
   const today = now.toISOString().slice(0, 10);
   const result: WorkbookTickResult = { assigned: 0, placed: 0, notesRefreshed: 0, withdrawn: 0, leads: 0, routingRows: 0, errors: [] };
@@ -209,6 +211,45 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
   targets.forEach((t, i) => {
     if (!books.has(t.artist)) books.set(t.artist, toWorkbook(t.tab, grids[i]));
   });
+
+  // ---- 0. Typed dates and Jayme's Day by day picks (Dec 16 2026) -----------
+  // The workbooks are hidden; people type dates into "Add a date" (Jayme)
+  // and each artist's "My dates". Laid over the workbook grid in memory, so
+  // everything below treats them as if they'd been typed into the workbook.
+  const artists = [...books.keys()];
+  const dayTabs = artists.map((a) => [a, dayByDayTab(a)] as const).filter(([, t]) => sheetIdOf.has(t));
+  const [addRows, picks, myRows] = await Promise.all([
+    sheetIdOf.has(ADD_TAB) ? batchGet(SHEET, [`'${ADD_TAB}'!A2:H1000`], "UNFORMATTED_VALUE").then((r) => r[0]) : Promise.resolve([] as Cell[][]),
+    batchGet(SHEET, dayTabs.map(([, t]) => `'${t}'!A3:J3000`)),
+    Promise.all(artists.map(async (artist) => {
+      const id = ARTIST_FILES[artist];
+      if (!id) return [] as Entry[];
+      try {
+        return parseMyRows(artist, (await batchGet(id, [`'${MY_TAB}'!A2:F1000`], "UNFORMATTED_VALUE"))[0]);
+      } catch {
+        return [] as Entry[]; // no My dates tab in that file
+      }
+    })),
+  ]);
+  const entries = [...parseAddRows(addRows), ...myRows.flat()];
+  const manual = new Map<string, OptionItem[]>();
+  for (const [artist, wb] of books) manual.set(artist, overlayEntries(wb, entries.filter((e) => e.artist === artist)));
+  const overrides = ((await supabase.from("app_settings").select("value").eq("key", OVERRIDES_KEY).maybeSingle()).data?.value ?? []) as Override[];
+  const picked = new Set<string>();
+  dayTabs.forEach(([artist], i) => {
+    for (const r of picks[i] ?? []) {
+      const action = String(r[0] ?? "").trim();
+      const key = String(r[9] ?? "");
+      if (!(ACTIONS as readonly string[]).includes(action) || !key.includes("|")) continue;
+      const [iso, ...v] = key.split("|");
+      overrides.push({ artist, iso, venue: v.join("|"), action: action as Override["action"], at: now.toISOString() });
+      picked.add(artist);
+    }
+  });
+  if (picked.size) {
+    const { error } = await supabase.from("app_settings").upsert({ key: OVERRIDES_KEY, value: overrides }, { onConflict: "key" });
+    if (error) result.errors.push(`day by day picks: ${error.message}`);
+  }
 
   // ---- 1. "Bring into" picks from the Leads tab ---------------------------
   for (const [artist, id] of leadPicks.filter((r) => r[0] && r[1]) as [string, string][]) {
@@ -397,7 +438,8 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
       }
     }
     for (const c of all) if (c.sheet_interest === "declined" && c.venue) for (const d of c.sheet_dates ?? []) if (d.artist ? d.artist === artist : (c.sheet_artists ?? []).includes(artist)) items.push({ venue: c.venue, city: "", state: "", fee: null, kind: "declined", start: d.start, end: d.end, note: c.sheet_note_artist && c.sheet_note_artist !== artist ? "" : c.sheet_note ?? "", next: "", last: (c.last_message_at ?? "").slice(0, 10), link: "", off: "passed" });
-    const optionRows = dateOptions({ artist, wb, items, bookings, today });
+    items.push(...(manual.get(artist) ?? []));
+    const optionRows = applyOverrides(dateOptions({ artist, wb, items, bookings, today }), overrides.filter((o) => o.artist === artist));
     dayRows.set(artist, optionRows);
     const block = optionsBlock(artist, optionRows);
     if (block.values.length) { optionArtists.push(artist); optionValues.push(...block.values); optionKinds.push(...block.kinds); }
@@ -445,7 +487,7 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
   }
   await writeDateOptions(sheetIdOf.get("Date Options"), optionValues, optionKinds, optionArtists);
   try {
-    result.dayByDay = await writeDayByDay(supabase, titles, books, dayRows, today, now);
+    result.dayByDay = await writeDayByDay(supabase, { titles, books, dayRows, overrides, picked, today, now, deadline: started + 18_000 });
   } catch (e) {
     result.errors.push(`day by day: ${(e as Error).message}`);
   }
@@ -822,38 +864,65 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
   return result;
 }
 
-/** One "Day by day · <Artist>" tab per artist (see daybyday.ts), placed
- * right after the artist's workbook. Rewritten only when what it shows has
- * changed, so a quiet tick costs one settings read. */
+/** One "Day by day · <Artist>" tab per artist: Jayme's copy in Master,
+ * right after the artist's (hidden) workbook, with the Action column; a
+ * read-only copy in the artist's own Tour Dates file. Rewritten only when
+ * what it shows has changed (or Jayme just picked an action), and only while
+ * the tick has time left: cron-job.org kills it at 30s, and each copy costs
+ * a few seconds. Whatever is left waits for the next pass. */
 const DAY_KEYS = "workbook_daybyday_keys";
-async function writeDayByDay(supabase: SupabaseClient, titles: { title: string; sheetId: number; index?: number }[], books: Map<string, Workbook>, dayRows: Map<string, OptionRow[]>, today: string, now: Date): Promise<number> {
+const OVERRIDES_KEY = "workbook_daybyday_overrides";
+const ARTIST_DAY_TAB = "Day by day";
+async function writeDayByDay(
+  supabase: SupabaseClient,
+  o: { titles: { title: string; sheetId: number; index?: number }[]; books: Map<string, Workbook>; dayRows: Map<string, OptionRow[]>; overrides: Override[]; picked: Set<string>; today: string; now: Date; deadline: number },
+): Promise<number> {
+  const { titles, books, today, now } = o;
   const prev = ((await supabase.from("app_settings").select("value").eq("key", DAY_KEYS).maybeSingle()).data?.value ?? {}) as Record<string, string>;
   const next = { ...prev };
   const lastYear = Math.max(...titles.map((t) => Number((t.title.match(/ (\d{4}) Workbook$/) ?? [])[1] ?? 0)));
   const end = `${lastYear}-12-31`;
-  const stamp = now.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Denver" });
+  const updated = now.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Denver" });
   let written = 0;
   for (const [artist, wb] of books) {
-    const rows = dayRows.get(artist) ?? [];
-    if (!rows.some((r) => !r.off)) continue;
-    const key = createHash("sha1").update(dayByDayKey(rows, today, end)).digest("hex");
+    const rows = o.dayRows.get(artist) ?? [];
+    const gone = o.overrides.filter((x) => x.artist === artist && x.iso === "none" && x.action === "Remove");
+    const undated = undatedRows(wb).filter((u) => !gone.some((g) => g.venue === u.venue || sameVenue(g.venue, u.venue)));
+    const key = createHash("sha1").update(dayByDayKey(rows, undated, today, end)).digest("hex");
+    // Jayme's copy in Master.
     const title = dayByDayTab(artist);
     let sheetId = titles.find((t) => t.title === title)?.sheetId;
-    if (sheetId !== undefined && prev[artist] === key) continue;
-    // ~4s per tab; cron-job.org kills the tick at 30s, so the rest wait a pass.
-    if (written >= 2) break;
-    if (sheetId === undefined) {
-      const after = titles.find((t) => t.title === wb.tab)?.index;
-      const res = await batchUpdateReplies(SHEET, [{ addSheet: { properties: { title, ...(after !== undefined ? { index: after + 1 } : {}), tabColor: { red: 0.89, green: 0.45, blue: 0 } } } }]);
-      sheetId = res[0].addSheet.properties.sheetId as number;
-      // Later tabs shift right by one; keep the local indexes true.
-      if (after !== undefined) for (const t of titles) if (t.index !== undefined && t.index > after) t.index++;
-      titles.push({ title, sheetId, index: after !== undefined ? after + 1 : undefined });
+    if (sheetId === undefined || prev[artist] !== key || o.picked.has(artist)) {
+      if (Date.now() > o.deadline) break;
+      if (sheetId === undefined) {
+        const after = titles.find((t) => t.title === wb.tab)?.index;
+        const res = await batchUpdateReplies(SHEET, [{ addSheet: { properties: { title, ...(after !== undefined ? { index: after + 1 } : {}), tabColor: { red: 0.89, green: 0.45, blue: 0 } } } }]);
+        sheetId = res[0].addSheet.properties.sheetId as number;
+        // Later tabs shift right by one; keep the local indexes true.
+        if (after !== undefined) for (const t of titles) if (t.index !== undefined && t.index > after) t.index++;
+        titles.push({ title, sheetId, index: after !== undefined ? after + 1 : undefined });
+      }
+      const reqs = dayByDayRequests({ artist, sheetId, rows, undated, today, end, updated, editable: true });
+      for (let i = 0; i < reqs.length; i += 500) await batchUpdate(SHEET, reqs.slice(i, i + 500));
+      next[artist] = key;
+      written++;
     }
-    const reqs = dayByDayRequests({ artist, sheetId, rows, today, end, updated: stamp });
-    for (let i = 0; i < reqs.length; i += 500) await batchUpdate(SHEET, reqs.slice(i, i + 500));
-    next[artist] = key;
-    written++;
+    // The artist's read-only copy in their own file.
+    const file = ARTIST_FILES[artist];
+    if (file && prev[`${artist}@file`] !== key) {
+      if (Date.now() > o.deadline) break;
+      const ft = await getSheetTitles(file);
+      let fid = ft.find((t) => t.title === ARTIST_DAY_TAB)?.sheetId;
+      if (fid === undefined) {
+        const res = await batchUpdateReplies(file, [{ addSheet: { properties: { title: ARTIST_DAY_TAB, index: 1, tabColor: { red: 0.89, green: 0.45, blue: 0 } } } }]);
+        fid = res[0].addSheet.properties.sheetId as number;
+        await batchUpdate(file, [{ addProtectedRange: { protectedRange: { range: { sheetId: fid }, description: "Drawn from Jayme's booking sheet -- add your dates on My dates", editors: { users: ["jayme@jaymestone.com", "admin@jaymestone.com"] } } } }]);
+      }
+      const reqs = dayByDayRequests({ artist, sheetId: fid, rows, undated, today, end, updated, editable: false });
+      for (let i = 0; i < reqs.length; i += 500) await batchUpdate(file, reqs.slice(i, i + 500));
+      next[`${artist}@file`] = key;
+      written++;
+    }
   }
   if (written) await supabase.from("app_settings").upsert({ key: DAY_KEYS, value: next }, { onConflict: "key" });
   return written;

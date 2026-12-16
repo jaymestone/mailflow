@@ -60,8 +60,12 @@ export function sameLead(a: string, b: string): boolean {
   return x.length === 2 && y.length === 2 && x[0] === y[0] && x[1] === y[1] && x.join("").length >= 8;
 }
 
-export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionItem[]; bookings: Booking[]; today: string }): OptionRow[] {
+export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionItem[]; bookings: Booking[]; today: string; threadVenues?: string[] }): OptionRow[] {
   const { artist, wb, items, bookings, today } = opts;
+  // Venues Mailflow placed from an email thread: the thread's current dates
+  // (items) are the truth, not the rows it once wrote into the workbook --
+  // those went stale when a thread changed (Roots Revival, Dec 16 2026).
+  const fromThread = (v: string) => (opts.threadVenues ?? []).some((t) => sameVenue(t, v) || sameLead(t, v));
   const rows: OptionRow[] = [];
   const add = (r: Omit<OptionRow, "rank" | "off" | "status"> & { key: string }) => {
     const [status, rank] = LABEL[r.key] ?? [r.key, 5];
@@ -79,7 +83,7 @@ export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionI
     if (iso < today) continue;
     const r = wb.grid[row - 1] ?? [];
     const venue = String(r[2] ?? "").trim();
-    if (venue && !/^(fill( in)?|open|tbd|\?+)$/i.test(venue)) {
+    if (venue && !/^(fill( in)?|open|tbd|\?+)$/i.test(venue) && !(fromThread(venue) && !/^✓ Confirmed in Master/.test(String(r[6] ?? "")))) {
       const st = String(r[1] ?? "").trim().toLowerCase();
       add({ key: st === "confirmed" ? "confirmed" : st === "hold" ? "hold" : st === "offer" ? "offered" : "asked_about", iso, venue, where: [r[3], r[4]].filter(Boolean).join(", "), fee: String(r[5] ?? ""), note: String(r[6] ?? ""), next: "", last: "", link: "" });
     }

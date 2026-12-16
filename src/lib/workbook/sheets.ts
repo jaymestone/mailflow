@@ -51,8 +51,8 @@ async function call<T>(path: string, init: { method?: string; body?: unknown; qu
 
 export type Cell = string | number | boolean;
 
-export async function getSheetTitles(id: string): Promise<{ title: string; sheetId: number }[]> {
-  const r = await call<{ sheets: { properties: { title: string; sheetId: number } }[] }>(id, { query: { fields: "sheets.properties(title,sheetId)" } });
+export async function getSheetTitles(id: string): Promise<{ title: string; sheetId: number; index: number }[]> {
+  const r = await call<{ sheets: { properties: { title: string; sheetId: number; index: number } }[] }>(id, { query: { fields: "sheets.properties(title,sheetId,index)" } });
   return r.sheets.map((s) => s.properties);
 }
 
@@ -73,6 +73,13 @@ export async function batchClear(id: string, ranges: string[]): Promise<void> {
 
 export async function batchUpdate(id: string, requests: unknown[]): Promise<void> {
   if (requests.length) await call(`${id}:batchUpdate`, { method: "POST", body: { requests } });
+}
+
+/** batchUpdate that returns its replies (e.g. a new tab's sheetId). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function batchUpdateReplies(id: string, requests: unknown[]): Promise<any[]> {
+  const r = await call<{ replies?: unknown[] }>(`${id}:batchUpdate`, { method: "POST", body: { requests } });
+  return r.replies ?? [];
 }
 
 /** Spreadsheet metadata, narrowed by a fields mask (e.g. conditional formats). */

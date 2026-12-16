@@ -1,8 +1,10 @@
 import { findPuzzles, isClosed, ROUTING_CLOSED_KEY, ROUTING_SNAPSHOT_KEY, type Closed, type PuzzleLead, type Stop as CalStop } from "@/lib/routing/clusters";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { batchClear, batchGet, batchUpdate, batchUpdateValues, getSheetTitles, getSpreadsheet, sheetsConfigured, type Cell } from "./sheets";
+import { batchClear, batchGet, batchUpdate, batchUpdateReplies, batchUpdateValues, getSheetTitles, getSpreadsheet, sheetsConfigured, type Cell } from "./sheets";
 import { MASTER_SPREADSHEET_ID as SHEET, SHEET_ROSTER, workbookTab } from "./roster";
-import { dateOptions, optionsBlock, OPTIONS_HEADER, type OptionItem } from "./options";
+import { dateOptions, optionsBlock, OPTIONS_HEADER, type OptionItem, type OptionRow } from "./options";
+import { dayByDayKey, dayByDayRequests, dayByDayTab } from "./daybyday";
+import { createHash } from "node:crypto";
 import {
   eachDay,
   fmtDay,
@@ -115,6 +117,7 @@ export type WorkbookTickResult = {
   placed: number;
   notesRefreshed: number;
   switchRepairs?: number;
+  dayByDay?: number;
   withdrawn: number;
   leads: number;
   routingRows: number;
@@ -380,6 +383,7 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
   const optionValues: Cell[][] = [];
   const optionKinds: ("artist" | "date" | "live" | "off")[] = [];
   const optionArtists: string[] = [];
+  const dayRows = new Map<string, OptionRow[]>();
   for (const [artist, wb] of books) {
     const entries: TableEntry[] = [];
     const items: OptionItem[] = [];
@@ -393,7 +397,9 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
       }
     }
     for (const c of all) if (c.sheet_interest === "declined" && c.venue) for (const d of c.sheet_dates ?? []) if (d.artist ? d.artist === artist : (c.sheet_artists ?? []).includes(artist)) items.push({ venue: c.venue, city: "", state: "", fee: null, kind: "declined", start: d.start, end: d.end, note: c.sheet_note_artist && c.sheet_note_artist !== artist ? "" : c.sheet_note ?? "", next: "", last: (c.last_message_at ?? "").slice(0, 10), link: "", off: "passed" });
-    const block = optionsBlock(artist, dateOptions({ artist, wb, items, bookings, today }));
+    const optionRows = dateOptions({ artist, wb, items, bookings, today });
+    dayRows.set(artist, optionRows);
+    const block = optionsBlock(artist, optionRows);
     if (block.values.length) { optionArtists.push(artist); optionValues.push(...block.values); optionKinds.push(...block.kinds); }
     const add = (venue: string, lead: Pick<Lead, "artists" | "dates" | "fee"> & Partial<Pick<Lead, "city" | "state" | "note" | "nextStep">>, off: TableEntry["off"]) => {
       const forArtist = (d: Lead["dates"][number]) => (d.artist ? d.artist === artist : lead.artists.includes(artist));
@@ -417,8 +423,9 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
     writes.push(dd.write);
     const sid = sheetIdOf.get(wb.tab);
     if (sid != null) {
-      // Hover pop-up on Venue Name listing every option for the day (Dec 4).
-      validationRequests.push(...optionNotes(wb, dayChoices(wb, entries), sid, ownNotes.get(wb.tab) ?? new Set()));
+      // The hover pop-ups (Dec 4) are retired: the Day by day tabs show every
+      // option in the open (Dec 16). Passing no choices clears the old notes.
+      validationRequests.push(...optionNotes(wb, new Map(), sid, ownNotes.get(wb.tab) ?? new Set()));
       if (venueDropdownsOn) {
         writes.push(...ownShowPlaces(wb));
         const repaired = repairSwitchedRows(wb, entries);
@@ -437,6 +444,11 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
     await syncShowing(sheetIdOf.get(SHOWING_TAB), writes);
   }
   await writeDateOptions(sheetIdOf.get("Date Options"), optionValues, optionKinds, optionArtists);
+  try {
+    result.dayByDay = await writeDayByDay(supabase, titles, books, dayRows, today, now);
+  } catch (e) {
+    result.errors.push(`day by day: ${(e as Error).message}`);
+  }
   for (const v of view) {
     const changed = !v.c.sheet_synced_at || (v.c.summarized_at && v.c.summarized_at > v.c.sheet_synced_at);
     if (!changed) continue;
@@ -808,6 +820,43 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
   result.puzzles = snapshot.puzzles.length;
 
   return result;
+}
+
+/** One "Day by day · <Artist>" tab per artist (see daybyday.ts), placed
+ * right after the artist's workbook. Rewritten only when what it shows has
+ * changed, so a quiet tick costs one settings read. */
+const DAY_KEYS = "workbook_daybyday_keys";
+async function writeDayByDay(supabase: SupabaseClient, titles: { title: string; sheetId: number; index?: number }[], books: Map<string, Workbook>, dayRows: Map<string, OptionRow[]>, today: string, now: Date): Promise<number> {
+  const prev = ((await supabase.from("app_settings").select("value").eq("key", DAY_KEYS).maybeSingle()).data?.value ?? {}) as Record<string, string>;
+  const next = { ...prev };
+  const lastYear = Math.max(...titles.map((t) => Number((t.title.match(/ (\d{4}) Workbook$/) ?? [])[1] ?? 0)));
+  const end = `${lastYear}-12-31`;
+  const stamp = now.toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Denver" });
+  let written = 0;
+  for (const [artist, wb] of books) {
+    const rows = dayRows.get(artist) ?? [];
+    if (!rows.some((r) => !r.off)) continue;
+    const key = createHash("sha1").update(dayByDayKey(rows, today, end)).digest("hex");
+    const title = dayByDayTab(artist);
+    let sheetId = titles.find((t) => t.title === title)?.sheetId;
+    if (sheetId !== undefined && prev[artist] === key) continue;
+    // ~4s per tab; cron-job.org kills the tick at 30s, so the rest wait a pass.
+    if (written >= 2) break;
+    if (sheetId === undefined) {
+      const after = titles.find((t) => t.title === wb.tab)?.index;
+      const res = await batchUpdateReplies(SHEET, [{ addSheet: { properties: { title, ...(after !== undefined ? { index: after + 1 } : {}), tabColor: { red: 0.89, green: 0.45, blue: 0 } } } }]);
+      sheetId = res[0].addSheet.properties.sheetId as number;
+      // Later tabs shift right by one; keep the local indexes true.
+      if (after !== undefined) for (const t of titles) if (t.index !== undefined && t.index > after) t.index++;
+      titles.push({ title, sheetId, index: after !== undefined ? after + 1 : undefined });
+    }
+    const reqs = dayByDayRequests({ artist, sheetId, rows, today, end, updated: stamp });
+    for (let i = 0; i < reqs.length; i += 500) await batchUpdate(SHEET, reqs.slice(i, i + 500));
+    next[artist] = key;
+    written++;
+  }
+  if (written) await supabase.from("app_settings").upsert({ key: DAY_KEYS, value: next }, { onConflict: "key" });
+  return written;
 }
 
 /** The Date Options tab: rewritten in full, then formatted -- artist bars in

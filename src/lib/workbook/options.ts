@@ -35,12 +35,19 @@ const LABEL: Record<string, [string, number]> = {
 };
 /** A season ("April 2027") isn't a date; an asked range is usually the
  * pitch's own window. Same limits as the On the table column. */
+/** "Offer should only be for formal offers. Otherwise they are asked"
+ * (Jayme, Dec 16 2026): a venue naming a figure as its offer. Our own quote,
+ * "no offer yet" or "asked for an offer" stay Asked. */
+export function formalOffer(note: string): boolean {
+  return /\$\d[\d,]*\s*(gtd\s*|guarantee\s*)?offer\b|offer(ed)?\s*(of\s*)?\$\d/i.test(note) && !/no offer|await(ing)? (an )?offer|ask(ed)? (for )?(an )?offer/i.test(note);
+}
 const maxDays = (kind: string) => (kind === "asked_about" || kind === "declined" ? 4 : 15);
 
 export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionItem[]; bookings: Booking[]; today: string }): OptionRow[] {
   const { artist, wb, items, bookings, today } = opts;
   const rows: OptionRow[] = [];
   const add = (r: Omit<OptionRow, "rank" | "off" | "status"> & { key: string }) => {
+    if (r.key === "offered" || r.key === "asked_about") r.key = formalOffer(r.note) ? "offered" : "asked_about";
     const [status, rank] = LABEL[r.key] ?? [r.key, 5];
     const same = rows.find((x) => x.iso === r.iso && sameVenue(x.venue, r.venue));
     if (same) {

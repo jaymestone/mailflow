@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dateOptions, optionsBlock } from "./options";
+import { formalOffer, dateOptions, optionsBlock } from "./options";
 import { toWorkbook } from "./plan";
 
 function workbook(extra: Record<number, unknown[]> = {}) {
@@ -9,14 +9,14 @@ function workbook(extra: Record<number, unknown[]> = {}) {
   for (const [row, values] of Object.entries(extra)) grid[Number(row) - 1] = values;
   return toWorkbook("Rakish 2027 Workbook", grid as never);
 }
-const item = (over = {}) => ({ venue: "Falcon Bowl", city: "Milwaukee", state: "WI", fee: 500, kind: "offered", start: "2027-01-02", end: null, note: "Ben offered", next: "Reply", last: "2026-11-13", link: "", off: false as const, ...over });
+const item = (over = {}) => ({ venue: "Falcon Bowl", city: "Milwaukee", state: "WI", fee: 500, kind: "offered", start: "2027-01-02", end: null, note: "Ben offered $500", next: "Reply", last: "2026-11-13", link: "", off: false as const, ...over });
 
 describe("dateOptions", () => {
   it("lists every venue on a date, firmest first, without duplicating the day-row venue", () => {
     const wb = workbook({ 3: [46389, "Hold", "Grand Theater", "Wausau", "WI", "", "note"] }); // Jan 2
     const rows = dateOptions({
       artist: "Rakish", wb, bookings: [], today: "2026-11-14",
-      items: [item(), item({ venue: "Grand Theater", kind: "offered" }), item({ venue: "Cedar", kind: "asked_about" }), item({ venue: "Lopez", kind: "declined" })],
+      items: [item(), item({ venue: "Grand Theater", kind: "offered" }), item({ venue: "Cedar", kind: "asked_about", note: "pitched Jan 2" }), item({ venue: "Lopez", kind: "declined" })],
     });
     expect(rows.map((r) => [r.venue, r.status])).toEqual([["Grand Theater", "Hold"], ["Falcon Bowl", "Offer / open for them"], ["Cedar", "Asked"], ["Lopez", "Passed"]]);
   });
@@ -32,5 +32,14 @@ describe("dateOptions", () => {
     expect(values[0]).toEqual(["RAKISH"]);
     expect(String(values[1][0])).toMatch(/Jan 5, 2027 {2}· {2}1 in play/);
     expect(kinds).toEqual(["artist", "date", "live", "off"]);
+  });
+});
+
+describe("formalOffer", () => {
+  it("counts only a venue's named figure as an offer", () => {
+    expect(formalOffer("$400 offer for Fri")).toBe(true);
+    expect(formalOffer("they offered $1750 gtd")).toBe(true);
+    expect(formalOffer("we quoted $3000; no offer yet")).toBe(false);
+    expect(formalOffer("asked for an offer")).toBe(false);
   });
 });

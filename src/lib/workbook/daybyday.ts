@@ -33,7 +33,7 @@ export const ACTIONS = ["Remove", "Hold", "Confirmed"] as const;
 /** What an untouched Action cell shows: a blank dropdown only shows its
  * arrow on hover, and Jayme couldn't find it ("I don't see an action
  * button"). Picking it again means "no change". */
-export const NO_ACTION = "▾ change";
+export const NO_ACTION = "change";
 export type Override = { artist: string; iso: string; venue: string; action: (typeof ACTIONS)[number]; at: string };
 
 export function dayByDayTab(artist: string): string {
@@ -223,5 +223,5 @@ export function dayByDayRequests(opts: { artist: string; sheetId: number; rows: 
 /** What the tab shows, for skipping a rewrite when nothing changed. */
 export function dayByDayKey(rows: OptionRow[], undated: Undated[], today: string, end: string, available: Map<string, string> = new Map()): string {
   const days = dayByDayDays(rows);
-  return JSON.stringify([4, today, end, [...available], [...days].map(([iso, l]) => [iso, l.map((r) => [r.status, r.venue, r.where, r.fee, r.note.slice(0, 300), r.next.slice(0, 150)])]), undated]);
+  return JSON.stringify([5, today, end, [...available], [...days].map(([iso, l]) => [iso, l.map((r) => [r.status, r.venue, r.where, r.fee, r.note.slice(0, 300), r.next.slice(0, 150)])]), undated]);
 }

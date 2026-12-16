@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formalOffer, sameLead, dateOptions, optionsBlock } from "./options";
+import { formalOffer, sameLead, settle, dateOptions, optionsBlock } from "./options";
 import { toWorkbook } from "./plan";
 
 function workbook(extra: Record<number, unknown[]> = {}) {
@@ -49,5 +49,18 @@ describe("sameLead", () => {
     expect(sameLead("West Genesee Central Schools jazz festival", "West Genesee Jazz Festival (West Genesee High School)")).toBe(true);
     expect(sameLead("City Opera House", "Town Hall")).toBe(false);
     expect(sameLead("The Freight", "Freight & Salvage")).toBe(false);
+  });
+});
+
+describe("settle", () => {
+  const r = (o: Record<string, unknown>) => ({ iso: "2027-07-15", status: "Confirmed", venue: "X", where: "Durango, CO", fee: "", note: "", next: "", last: "", link: "", rank: 1, off: false, ...o });
+  it("drops a confirmed venue's other dates and merges one show under two names", () => {
+    const out = settle([
+      r({ venue: "Buckley Park", note: "Master: Confirmed" }),
+      r({ venue: "Fort Lewis College Summer Concerts", fee: "$5000" }),
+      r({ iso: "2027-02-14", venue: "De la Luz Soundstage", where: "Holyoke, MA" }),
+      r({ iso: "2027-02-11", venue: "De la Luz Soundstage", where: "Holyoke, MA", status: "Asked", rank: 4 }),
+    ]);
+    expect(out.map((x) => [x.iso, x.venue, x.fee])).toEqual([["2027-07-15", "Buckley Park", "$5000"], ["2027-02-14", "De la Luz Soundstage", ""]]);
   });
 });

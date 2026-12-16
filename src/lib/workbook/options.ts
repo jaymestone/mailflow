@@ -106,7 +106,32 @@ export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionI
       add({ key, iso, venue: it.venue, where: [it.city, it.state].filter(Boolean).join(", "), fee: it.fee == null ? "" : `$${it.fee}`, note: it.note, next: it.next, last: it.last, link: it.link });
     }
   }
-  return rows.sort((a, b) => a.iso.localeCompare(b.iso) || a.rank - b.rank || a.venue.localeCompare(b.venue));
+  return settle(rows).sort((a, b) => a.iso.localeCompare(b.iso) || a.rank - b.rank || a.venue.localeCompare(b.venue));
+}
+
+const cityOf = (where: string) => where.split(",")[0].trim().toLowerCase();
+
+/** Jayme, Dec 16 2026:
+ *  - a venue that has confirmed a date lets go of its other dates (De la Luz
+ *    confirmed Feb 14, so its Feb 11 ask "should be released");
+ *  - two Confirmed shows on one day in one city are one show under two names
+ *    (Master's "Buckley Park" and the thread's "Fort Lewis College Summer
+ *    Concerts", both Durango, Jul 15). Master's row is kept, gaps filled. */
+export function settle(rows: OptionRow[]): OptionRow[] {
+  const confirmed = rows.filter((r) => r.rank === 1);
+  let out = rows.filter((r) => r.rank <= 1 || r.off || !confirmed.some((c) => c.iso !== r.iso && (sameVenue(c.venue, r.venue) || sameLead(c.venue, r.venue))));
+  const drop = new Set<OptionRow>();
+  for (const a of out) {
+    if (a.rank !== 1 || drop.has(a) || !cityOf(a.where)) continue;
+    for (const b of out) {
+      if (b === a || b.rank !== 1 || drop.has(b) || b.iso !== a.iso || cityOf(b.where) !== cityOf(a.where)) continue;
+      const [keep, gone] = /^Master:/.test(b.note) && !/^Master:/.test(a.note) ? [b, a] : [a, b];
+      for (const k of ["fee", "note", "next", "last", "link"] as const) if (!keep[k] || /^Master:/.test(keep[k])) keep[k] = gone[k] || keep[k];
+      drop.add(gone);
+    }
+  }
+  out = out.filter((r) => !drop.has(r));
+  return out;
 }
 
 export const OPTIONS_HEADER = ["Date", "Status", "Venue", "Where", "Fee", "Where it stands", "Next step", "Last contact", "Email"];

@@ -78,6 +78,9 @@ export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionI
     }
     rows.push({ iso: r.iso, status, venue: r.venue, where: r.where, fee: r.fee, note: r.note, next: r.next, last: r.last, link: r.link, rank, off: rank >= 8 });
   };
+  // Typed entries (Add a date / My dates) first: when they merge with a
+  // thread's row for the same venue and day, their notes and fee win.
+  itemPass(items.filter((i) => i.exact));
   // The calendar itself: column C entries and the artist's own shows.
   for (const [iso, row] of wb.rowOfIso) {
     if (iso < today) continue;
@@ -95,7 +98,8 @@ export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionI
     if (b.artist !== artist || !b.range) continue;
     for (const iso of eachDay(b.range[0], b.range[1])) if (iso >= today && wb.rowOfIso.has(iso)) add({ key: /confirm/i.test(b.status) ? "confirmed" : "hold", iso, venue: b.venue, where: [b.city, b.state].filter(Boolean).join(", "), fee: "", note: `Master: ${b.status}`, next: "", last: "", link: "" });
   }
-  for (const it of items) {
+  itemPass(items.filter((i) => !i.exact));
+  function itemPass(list: OptionItem[]) { for (const it of list) {
     const days = eachDay(it.start, it.end);
     if (days.length > (it.exact ? 120 : maxDays(it.kind))) continue;
     let key = it.kind === "declined" ? "passed" : it.off || it.kind;
@@ -105,7 +109,7 @@ export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionI
       if (iso < today || (!it.exact && !wb.rowOfIso.has(iso))) continue;
       add({ key, iso, venue: it.venue, where: [it.city, it.state].filter(Boolean).join(", "), fee: it.fee == null ? "" : `$${it.fee}`, note: it.note, next: it.next, last: it.last, link: it.link });
     }
-  }
+  } }
   return settle(rows).sort((a, b) => a.iso.localeCompare(b.iso) || a.rank - b.rank || a.venue.localeCompare(b.venue));
 }
 

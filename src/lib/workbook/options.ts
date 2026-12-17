@@ -60,6 +60,19 @@ export function sameLead(a: string, b: string): boolean {
   return x.length === 2 && y.length === 2 && x[0] === y[0] && x[1] === y[1] && x.join("").length >= 8;
 }
 
+const GENERIC = new Set([...STOP, "festival", "fest", "music", "concert", "concerts", "series", "presents", "hall", "theatre", "theater", "center", "centre", "arts", "art", "house", "club", "city", "winery", "american", "roots", "folk", "inc"]);
+/** One name inside the other, on one artist's day: "Cottonwood Concerts" /
+ * "Cottonwood Cottage Concerts" (May 21), "eTown" / "eTown Hall", "Wheatland
+ * Festival" / "Wheatland Music Festival", "Caramoor" / "City Winery /
+ * Caramoor American Roots Music Festival" (Jayme, Dec 17 2026: "find all the
+ * other doubles"). Every distinctive word of the shorter name appears in the
+ * longer, and at least one of them is 5+ letters. */
+export function nameInside(a: string, b: string): boolean {
+  const key = (v: string) => v.toLowerCase().replace(/\(.*?\)/g, " ").replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((w) => w && !GENERIC.has(w));
+  const [x, y] = [key(a), key(b)].sort((p, q) => p.length - q.length);
+  return x.length > 0 && x.some((w) => w.length >= 5) && x.every((w) => y.includes(w));
+}
+
 export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionItem[]; bookings: Booking[]; today: string; threadVenues?: string[] }): OptionRow[] {
   const { artist, wb, items, bookings, today } = opts;
   // Venues Mailflow placed from an email thread: the thread's current dates
@@ -69,8 +82,10 @@ export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionI
   const rows: OptionRow[] = [];
   const add = (r: Omit<OptionRow, "rank" | "off" | "status"> & { key: string }) => {
     const [status, rank] = LABEL[r.key] ?? [r.key, 5];
-    const same = rows.find((x) => x.iso === r.iso && (sameVenue(x.venue, r.venue) || sameLead(x.venue, r.venue)));
+    const same = rows.find((x) => x.iso === r.iso && (sameVenue(x.venue, r.venue) || sameLead(x.venue, r.venue) || nameInside(x.venue, r.venue)));
     if (same) {
+      // Master's name and address win (it's the signed record).
+      if (/^Master:/.test(r.note) && !/^Master:/.test(same.note)) Object.assign(same, { venue: r.venue, where: r.where || same.where });
       // One venue, one row per date: keep the firmest status and fill gaps.
       if (rank < same.rank) Object.assign(same, { status, rank, off: rank >= 8 });
       for (const k of ["where", "fee", "note", "next", "last", "link"] as const) if (!same[k] && r[k]) same[k] = r[k];
@@ -126,9 +141,9 @@ export function settle(rows: OptionRow[]): OptionRow[] {
   let out = rows.filter((r) => r.rank <= 1 || r.off || !confirmed.some((c) => c.iso !== r.iso && (sameVenue(c.venue, r.venue) || sameLead(c.venue, r.venue))));
   const drop = new Set<OptionRow>();
   for (const a of out) {
-    if (a.rank !== 1 || drop.has(a) || !cityOf(a.where)) continue;
+    if (a.rank !== 1 || drop.has(a)) continue;
     for (const b of out) {
-      if (b === a || b.rank !== 1 || drop.has(b) || b.iso !== a.iso || cityOf(b.where) !== cityOf(a.where)) continue;
+      if (b === a || b.rank !== 1 || drop.has(b) || b.iso !== a.iso || !((cityOf(a.where) && cityOf(b.where) === cityOf(a.where)) || nameInside(a.venue, b.venue))) continue;
       const [keep, gone] = /^Master:/.test(b.note) && !/^Master:/.test(a.note) ? [b, a] : [a, b];
       for (const k of ["fee", "note", "next", "last", "link"] as const) if (!keep[k] || /^Master:/.test(keep[k])) keep[k] = gone[k] || keep[k];
       drop.add(gone);

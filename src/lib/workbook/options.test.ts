@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formalOffer, sameLead, settle, dateOptions, optionsBlock } from "./options";
+import { formalOffer, sameLead, settle, nameInside, dateOptions, optionsBlock } from "./options";
 import { toWorkbook } from "./plan";
 
 function workbook(extra: Record<number, unknown[]> = {}) {
@@ -62,5 +62,17 @@ describe("settle", () => {
       r({ iso: "2027-02-11", venue: "De la Luz Soundstage", where: "Holyoke, MA", status: "Asked", rank: 4 }),
     ]);
     expect(out.map((x) => [x.iso, x.venue, x.fee])).toEqual([["2027-07-15", "Buckley Park", "$5000"], ["2027-02-14", "De la Luz Soundstage", ""]]);
+  });
+});
+
+describe("nameInside", () => {
+  it("matches one name inside another, not shared generic words", () => {
+    expect(nameInside("Cottonwood Concerts", "Cottonwood Cottage Concerts")).toBe(true);
+    expect(nameInside("eTown", "eTown Hall")).toBe(true);
+    expect(nameInside("Wheatland Festival", "Wheatland Music Festival")).toBe(true);
+    expect(nameInside("Caramoor", "City Winery / Caramoor American Roots Music Festival")).toBe(true);
+    expect(nameInside("Barn", "The Barn at Flanders")).toBe(false);
+    expect(nameInside("Robin Theater", "Ten Pound Fiddle")).toBe(false);
+    expect(nameInside("Madison County Arts Council", "Surry Arts Council")).toBe(false);
   });
 });

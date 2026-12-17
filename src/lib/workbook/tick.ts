@@ -2,9 +2,10 @@ import { findPuzzles, isClosed, ROUTING_CLOSED_KEY, ROUTING_SNAPSHOT_KEY, type C
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { batchClear, batchGet, batchUpdate, batchUpdateReplies, batchUpdateValues, getSheetTitles, getSpreadsheet, sheetsConfigured, type Cell } from "./sheets";
 import { ARTIST_FILES, MASTER_SPREADSHEET_ID as SHEET, SHEET_ROSTER, workbookTab } from "./roster";
-import { dateOptions, optionsBlock, OPTIONS_HEADER, type OptionItem, type OptionRow } from "./options";
+import { dateOptions, pendingDealsAsOffers, optionsBlock, OPTIONS_HEADER, type OptionItem, type OptionRow } from "./options";
 import { ACTIONS, applyOverrides, dayByDayKey, dayByDayRequests, dayByDayTab, type Override } from "./daybyday";
 import { syncDealsTab } from "./dealsTab";
+import { loadDeals } from "@/lib/drafting/deals";
 import { ADD_TAB, availableNotes, MY_TAB, overlayEntries, parseAddRows, parseMyRows, undatedRows, type Entry } from "./entries";
 import { createHash } from "node:crypto";
 import {
@@ -433,6 +434,7 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
   const optionKinds: ("artist" | "date" | "live" | "off")[] = [];
   const optionArtists: string[] = [];
   const dayRows = new Map<string, OptionRow[]>();
+  const pendingDeals = Object.values(await loadDeals(supabase)).filter((d) => d.decision !== "Yes");
   for (const [artist, wb] of books) {
     const entries: TableEntry[] = [];
     const items: OptionItem[] = [];
@@ -448,7 +450,7 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
     for (const c of all) if (c.sheet_interest === "declined" && c.venue) for (const d of c.sheet_dates ?? []) if (d.artist ? d.artist === artist : (c.sheet_artists ?? []).includes(artist)) items.push({ venue: c.venue, city: "", state: "", fee: null, kind: "declined", start: d.start, end: d.end, note: c.sheet_note_artist && c.sheet_note_artist !== artist ? "" : c.sheet_note ?? "", next: "", last: (c.last_message_at ?? "").slice(0, 10), link: "", off: "passed" });
     items.push(...(manual.get(artist) ?? []));
     const threadVenues = all.flatMap((c) => ((c.sheet_placements ?? []).some((p) => p.artist === artist && "row" in p) ? [c.venue ?? "", ...(c.sheet_placements ?? []).filter((p) => p.artist === artist).map((p) => p.venue ?? "")] : [])).filter(Boolean);
-    const optionRows = applyOverrides(dateOptions({ artist, wb, items, bookings, today, threadVenues }), overrides.filter((o) => o.artist === artist));
+    const optionRows = applyOverrides(pendingDealsAsOffers(dateOptions({ artist, wb, items, bookings, today, threadVenues }), pendingDeals, artist), overrides.filter((o) => o.artist === artist));
     dayRows.set(artist, optionRows);
     const block = optionsBlock(artist, optionRows);
     if (block.values.length) { optionArtists.push(artist); optionValues.push(...block.values); optionKinds.push(...block.kinds); }

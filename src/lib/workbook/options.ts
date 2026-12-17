@@ -187,3 +187,13 @@ export function optionsBlock(artist: string, rows: OptionRow[]): { values: Cell[
   kinds.push("off");
   return { values, kinds };
 }
+
+/** A deal on "Deals to decide" that Jayme hasn't said yes to is an offer,
+ * whatever the thread says ("$8500 agreed" at Wheatland read as Confirmed;
+ * Jayme, Dec 17 2026: "show it as an offer"). Master's own rows stay. */
+export function pendingDealsAsOffers(rows: OptionRow[], pending: { artist: string; venue: string }[], artist: string): OptionRow[] {
+  const mine = pending.filter((d) => d.artist === artist);
+  if (!mine.length) return rows;
+  const [status, rank] = LABEL.offered;
+  return rows.map((r) => (r.rank === 1 && !/^Master:/.test(r.note) && mine.some((d) => sameVenue(d.venue, r.venue) || sameLead(d.venue, r.venue) || nameInside(d.venue, r.venue)) ? { ...r, status, rank } : r));
+}

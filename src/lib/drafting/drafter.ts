@@ -9,6 +9,7 @@
 // with an approval line, and the studio send slots only send drafts where
 // Jayme deleted it (send_gmail_drafts' requireRemoved).
 import { PLACEHOLDER, linkForm, parseTerms, formUrlFor } from "./contractForm";
+import { decisionPrompt, loadDeals, parseDecide, updateDeal, type Deals } from "./deals";
 import { ROSTER } from "./prompt";
 import Anthropic from "@anthropic-ai/sdk";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -32,6 +33,8 @@ export type DraftResult = { venue: string; convId?: string; draftId?: string; th
 
 export type DrafterContext = {
   supabase: SupabaseClient;
+  /** Jayme's yes / no / hold calls on deals (deals.ts). */
+  deals?: Deals;
   anthropic: Anthropic;
   token: string;
   acctId: string;
@@ -92,7 +95,7 @@ export async function loadDrafterContext(supabase: SupabaseClient, opts: { when?
   const { data: acct } = await supabase.from("connected_accounts").select("id").eq("email_address", "stone@jaymestone.com").single();
   const token = await getAccessToken(supabase, acct!.id);
   return {
-    supabase, token, acctId: acct!.id, calendars, routingSnap,
+    supabase, token, acctId: acct!.id, calendars, routingSnap, deals: await loadDeals(supabase),
     anthropic: opts.anthropic ?? new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }),
     system: systemPrompt(),
     drafted: await draftedThreads(token),
@@ -223,7 +226,8 @@ export async function draftOne(ctx: DrafterContext, c: any, mode: DraftMode, day
       if (!Number.isNaN(lastMs) && Date.now() - lastMs < days * 864e5) return { ...base, skipped: "Jayme followed up recently" };
     }
     const transcript = msgs.slice(-10).map((m) => `From: ${m.from}\nDate: ${m.date}\n\n${m.text}`).join("\n\n-----\n\n");
-    const intro = `Venue: ${c.venue}${c.artist ? ` (artist discussed: ${c.artist})` : ""}\nThread (oldest first):\n\n${transcript}`;
+    const deal = ctx.deals?.[c.id];
+    const intro = `Venue: ${c.venue}${c.artist ? ` (artist discussed: ${c.artist})` : ""}\nThread (oldest first):\n\n${transcript}${decisionPrompt(deal)}`;
     let textOut = await ask(ctx, `${intro}${examplesFor(transcript)}${historyFor(c.contacts)}${routingFor(ctx.routingSnap, c.id, c.contacts)}${dealFor(c)}${calendarFor(ctx.calendars, `${c.artist ?? ""} ${c.gist ?? ""} ${transcript}`)}\n\n${followups ? `Jayme wrote the last message ${Math.round((Date.now() - Date.parse(c.last_message_at)) / 864e5)} days ago and hasn't heard back. Draft a short, friendly check-in (1–3 sentences) that picks up exactly where things were left — e.g. "Just checking back to see if you've had a chance to consider…" — without repeating the pitch. Answer SKIP if no follow-up is needed yet: the venue already has everything and said when they'll decide or get back (e.g. "we'll know in December", "I start on fall in January", "booked through spring, circle back then") and that time hasn't arrived; or they said they'll be in touch after a step that hasn't happened. Don't bug anyone who doesn't need a nudge. If Jayme's last message was a sign-off like "I'll check in when someone on the roster is headed your way" and there's nothing specific to follow up on, answer SKIP.` : "Draft Jayme's reply to the last message."}`);
     let m = textOut.match(/NEEDS_YOU:\s*(.*)\n-{3,}\n([\s\S]*)/);
     if (!m) return { ...base, skipped: "model output unparsed" };
@@ -239,13 +243,21 @@ export async function draftOne(ctx: DrafterContext, c: any, mode: DraftMode, day
     }
     let needs = m[1].trim(); let body = noFeeComma(m[2].trim());
     if (/^SKIP\b/i.test(body)) return { ...base, skipped: "no reply needed" };
+    // A deal waiting on Jayme's yes goes to his list, not into a draft. So
+    // does any acceptance he hasn't said yes to (and no form is created).
+    const decide = parseDecide(body) ?? (PLACEHOLDER.test(body) && deal?.decision !== "Yes" ? { artist: c.artist ?? "", date: "", terms: needs } : null);
+    if (decide && deal?.decision !== "Yes") {
+      if (ctx.dry) return { ...base, needsYou: needs, skipped: "dry run: DECIDE " + JSON.stringify(decide) };
+      if (!deal) await updateDeal(ctx.supabase, c.id, () => ({ convId: c.id, threadId, venue: c.venue, artist: decide.artist, date: decide.date, terms: decide.terms, link: `https://mail.google.com/mail/u/?authuser=stone@jaymestone.com#all/${threadId}`, queuedAt: new Date().toISOString() }));
+      return { ...base, skipped: deal ? `deal already decided: ${deal.decision ?? "waiting"}` : "deal queued for Jayme's decision" };
+    }
     if (ctx.dry) return { ...base, needsYou: needs, skipped: "dry run: " + body.slice(0, 120) };
     // Another pass (the Mac job, a manual run) may have drafted this thread meanwhile.
     if ((await draftedThreads(ctx.token)).has(threadId)) return { ...base, skipped: "already has a draft" };
     const lastTheirs = [...msgs].reverse().find((x) => !addrs(x.from).some((a) => OWN.test(a)))!;
     const to = addrs(lastTheirs.from)[0];
     // Acceptances: create the Contract Engine form and link it (contractForm.ts).
-    if (PLACEHOLDER.test(body)) {
+    if (PLACEHOLDER.test(body) && deal?.decision === "Yes") {
       try {
         const termsOut = await ask(ctx, `${intro}${dealFor(c)}\n\nJayme is accepting this offer. Reply with only JSON: {"artist": exact roster name, "venue": venue or series name as the contract should show it, "showDate": "YYYY-MM-DD", "guarantee": number in dollars or null, "contactName": the booker's full name or null}. Use null for anything the thread doesn't state; never guess the date.`);
         const terms = parseTerms(termsOut, ROSTER);
@@ -265,6 +277,7 @@ export async function draftOne(ctx: DrafterContext, c: any, mode: DraftMode, day
       `--${boundary}`, "Content-Type: text/html; charset=UTF-8", "Content-Transfer-Encoding: 8bit", "", `<div dir="ltr"><div><b>${esc(approve)}</b></div><div><br></div>${toHtml(body)}<div><br></div><div>${SIG_HTML}</div></div>`, `--${boundary}--`, ""].join("\r\n");
     const d = await gmail(ctx.token, "drafts", { method: "POST", body: JSON.stringify({ message: { threadId, raw: Buffer.from(raw).toString("base64url") } }) });
     ctx.drafted.add(threadId);
+    if (deal?.decision && !deal.draftedAt) await updateDeal(ctx.supabase, c.id, (x) => (x ? { ...x, draftedAt: new Date().toISOString() } : x));
     return { ...base, draftId: d.id, threadId, needsYou: none ? undefined : needs, body, createdAt: new Date().toISOString() };
   } catch (e: any) {
     const msg = String(e?.message || e).slice(0, 160);

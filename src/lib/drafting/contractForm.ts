@@ -33,7 +33,7 @@ export function parseTerms(text: string, roster: string[]): Terms | null {
 }
 
 /** Create (or reuse) the agreement and return its venue-form URL. Throws with a short reason on failure. */
-export async function formUrlFor(supabase: SupabaseClient, convId: string, terms: Terms, _venueEmail: string): Promise<string> {
+export async function formUrlFor(supabase: SupabaseClient, convId: string, terms: Terms, venueEmail: string): Promise<string> {
   const base = process.env.CONTRACT_ENGINE_URL?.replace(/\/$/, "");
   const user = process.env.CONTRACT_ENGINE_USER, pass = process.env.CONTRACT_ENGINE_PASSWORD;
   if (!base || !user || !pass) throw new Error("Contract Engine not configured");
@@ -44,11 +44,9 @@ export async function formUrlFor(supabase: SupabaseClient, convId: string, terms
   const res = await fetch(`${base}/api/new-agreement`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Basic ${Buffer.from(`${user}:${pass}`).toString("base64")}` },
-    // No venueEmail: Contract Engine starts form reminders from the day an
-    // agreement with one is created, whether or not the draft ever went out.
-    // San Jose Jazz got reminders for a Mar 28 acceptance Jayme never sent and
-    // filled out the form for a date he'd only asked them to hold (Dec 2026).
-    body: JSON.stringify({ artistName: terms.artist, venueName: terms.venue, showDate: terms.showDate, guarantee: terms.guarantee ?? undefined, venueContactName: terms.contactName ?? undefined }),
+    // Forms are only created once Jayme says Yes on "Deals to decide"
+    // (deals.ts), so the venue email (and its reminders) is safe again.
+    body: JSON.stringify({ artistName: terms.artist, venueName: terms.venue, showDate: terms.showDate, guarantee: terms.guarantee ?? undefined, venueEmail, venueContactName: terms.contactName ?? undefined }),
   });
   if (!res.ok) throw new Error(`Contract Engine ${res.status}`);
   const { venueUrl } = (await res.json()) as { venueUrl: string };

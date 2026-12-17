@@ -4,6 +4,7 @@ import { batchClear, batchGet, batchUpdate, batchUpdateReplies, batchUpdateValue
 import { ARTIST_FILES, MASTER_SPREADSHEET_ID as SHEET, SHEET_ROSTER, workbookTab } from "./roster";
 import { dateOptions, optionsBlock, OPTIONS_HEADER, type OptionItem, type OptionRow } from "./options";
 import { ACTIONS, applyOverrides, dayByDayKey, dayByDayRequests, dayByDayTab, type Override } from "./daybyday";
+import { syncDealsTab } from "./dealsTab";
 import { ADD_TAB, availableNotes, MY_TAB, overlayEntries, parseAddRows, parseMyRows, undatedRows, type Entry } from "./entries";
 import { createHash } from "node:crypto";
 import {
@@ -119,6 +120,8 @@ export type WorkbookTickResult = {
   notesRefreshed: number;
   switchRepairs?: number;
   dayByDay?: number;
+  dealsDecided?: number;
+  dealsWaiting?: number;
   withdrawn: number;
   leads: number;
   routingRows: number;
@@ -492,6 +495,13 @@ export async function runWorkbookTick(supabase: SupabaseClient, opts: { now?: Da
     await syncShowing(sheetIdOf.get(SHOWING_TAB), writes);
   }
   await writeDateOptions(sheetIdOf.get("Date Options"), optionValues, optionKinds, optionArtists);
+  try {
+    const deals = await syncDealsTab(supabase, SHEET, sheetIdOf, now);
+    result.dealsDecided = deals.decided;
+    result.dealsWaiting = deals.waiting;
+  } catch (e) {
+    result.errors.push(`deals tab: ${(e as Error).message}`);
+  }
   try {
     result.dayByDay = await writeDayByDay(supabase, { titles, books, dayRows, available, overrides, picked, today, now, deadline: started + 18_000 });
   } catch (e) {

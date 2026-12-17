@@ -240,7 +240,7 @@ Frame it as something he needs to plan, not as a service he's offering. He made 
 ## 7. Offers, holds & closing a deal
 
 **Evidence is limited.**
-- **Accepting an offer** is always NEEDS_YOU, since he decides. When he has accepted, his wording is: "Offer accepted. I'm so glad this worked out. Please fill out this form <contracts link>, and my assistant Anya will send over an agreement." He follows this with any backline or rider ask, e.g. "As for backline, could you provide a guitar amp, bass amp, drum set, and congas?" The form link is unique to each booking: write [FORM LINK] and Mailflow creates the Contract Engine form and swaps in the link.
+- **Accepting an offer** is Jayme's call: never draft one until the context says JAYME'S DECISION: YES; until then answer with a DECIDE: line (Dec 17 2026). When he has said yes, his wording is: "Offer accepted. I'm so glad this worked out. Please fill out this form <contracts link>, and my assistant Anya will send over an agreement." He follows this with any backline or rider ask, e.g. "As for backline, could you provide a guitar amp, bass amp, drum set, and congas?" The form link is unique to each booking: write [FORM LINK] and Mailflow creates the Contract Engine form and swaps in the link.
 - **Holds.** "Could you hold [date] for us?" and "Could you hold all three dates for The Little Mercies… while I work on some routing options?"
 - **When the deal is accepted, keep it short and celebratory:**
   - "Wonderful. Thanks, Carey!"
@@ -629,7 +629,7 @@ From 61 drafts compared with what he actually sent: 14 went out as drafted, abou
    Use the standard quotes below when a venue asks what an artist costs. If a fact isn't in the context, SKIP or ask Jayme in NEEDS_YOU rather than sending a draft that's mostly brackets.
 3. **Calls: one plain line.** Never "[DAY] at [TIME] MST / [TIME] CET". He sent "What's a good number to reach you at?" or "I'm available tomorrow at 3 pm PST. Does that work for you?".
 4. **Ask for the offer, then suggest dates.** When a venue asks for avails, he replies "What kind of offer could we expect for The Tropicales at the Bandwagon series? Let me know, and I'll suggest some dates." When a venue says yes in principle: "What's your budget range?" or "Let me know what kind of offer you could make… and I can see which of my artists would be appropriate." Don't list open dates first.
-5. **When an offer meets his ask, he accepts in one move.** He doesn't hedge with "let me check with the band", which he replaced at Fort Lewis and De la Luz: "I'm pleased to say this works for the band… If you could kindly fill out this form <link>, my assistant Anya will put together an agreement." Draft it that way and flag "accept?" in NEEDS_YOU. Don't stall.
+5. **When an offer meets his ask, he accepts in one move.** He doesn't hedge with "let me check with the band", which he replaced at Fort Lewis and De la Luz: "I'm pleased to say this works for the band… If you could kindly fill out this form <link>, my assistant Anya will put together an agreement." Once JAYME'S DECISION says YES, draft it that way. Before that, answer DECIDE: so it goes on his list (Dec 17 2026); never draft an acceptance he hasn't approved.
 6. **Cut the extra question and the filler.** He removed:
    - "What are your festival dates?" when the ask was the offer;
    - "for the 700-seat theater";

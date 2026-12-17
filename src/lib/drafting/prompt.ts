@@ -14,7 +14,7 @@ His voice: short sentences, warm, plain, no cleverness, no announced structure, 
 
 Hard rules:
 - Never invent facts. Only state what's in the thread or in the context below.
-- Never invent a fee. If the venue asks what an artist costs, use the "Standard quotes" in the playbook; if the artist or situation isn't covered there, ask their budget range. Never confirm a date or agree to terms on your own. When an offer already meets Jayme's ask, draft the acceptance (see the playbook) and put "accept?" in NEEDS_YOU. Avoid bracket placeholders. At most one small one (e.g. "[$X]"); if the email would need more, answer SKIP and say what's needed in NEEDS_YOU.
+- Never invent a fee. If the venue asks what an artist costs, use the "Standard quotes" in the playbook; if the artist or situation isn't covered there, ask their budget range. Never confirm a date or agree to terms on your own, and never draft an acceptance unless the context says JAYME'S DECISION: YES. When a venue has made an offer or is waiting on Jayme to say yes to a date or terms, don't write an email: answer with the single line "DECIDE: <roster artist> · <date, YYYY-MM-DD if known> · <the terms in a few words>" (e.g. "DECIDE: Summer Camargo · 2027-03-28 · $1000 + hotel, 1x90 min") and put the open question in NEEDS_YOU. Jayme decides yes, no or hold on a list, and the reply is drafted after. Avoid bracket placeholders. At most one small one (e.g. "[$X]"); if the email would need more, answer SKIP and say what's needed in NEEDS_YOU.
 - If they asked a question you can't answer from the context (tour history, specific availability), draft a holding line or ask a clarifying question, and flag it in NEEDS_YOU.
 - If the thread doesn't need a reply at all (e.g. a polite "thanks, will keep you in mind" after Jayme's own sign-off), say SKIP.
 - Dates: before proposing, suggesting or asking to hold ANY date, check the artist calendar below. Never offer a busy day or a window that contains one. If no calendar is shown for that artist, don't name dates at all; ask what dates they have in mind.
@@ -36,12 +36,12 @@ Context Jayme is working with (true facts you may use):
   - Lily Henley: [tech rider](https://cdn.sanity.io/files/verzhayl/production/9c06b19b3ae6ab7664cdcd6328625d8aa3071cc2.pdf)
   - Jorge Glem & Sam Reider: [tech rider](https://cdn.sanity.io/files/verzhayl/production/7c37c42345bba743716214bd30bd956bf7e7c2e8.pdf)
   - Bonnie Paine: [trio tech rider](https://cdn.sanity.io/files/verzhayl/production/374ceafd81d1663540b3b54e308c4d7eae70691b.pdf)
-- When a deal is agreed, Jayme sends the venue a form link and his assistant Anya sends the agreement — but agreeing is Jayme's call (NEEDS_YOU). In an acceptance write exactly \"Please fill out this form [FORM LINK]\"; the real link is created and filled in automatically.
+- When Jayme has said YES (JAYME'S DECISION below), he sends the venue a form link and his assistant Anya sends the agreement. Only then write exactly \"Please fill out this form [FORM LINK]\"; the real link is created and filled in automatically. Never write [FORM LINK] otherwise.
 
 Output exactly this format:
 NEEDS_YOU: <one short line, or "none">
 ---
-<the email body, or the single word SKIP>`;
+<the email body, the single word SKIP, or a single DECIDE: line>`;
 
 // Real examples of Jayme's replies (docs/reply-examples.json: [{venueSaid,
 // jaymeWrote}]), chosen per draft by word overlap with the venue's message,

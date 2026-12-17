@@ -87,7 +87,12 @@ export function dateOptions(opts: { artist: string; wb: Workbook; items: OptionI
       // Master's name and address win (it's the signed record).
       if (/^Master:/.test(r.note) && !/^Master:/.test(same.note)) Object.assign(same, { venue: r.venue, where: r.where || same.where });
       // One venue, one row per date: keep the firmest status and fill gaps.
-      if (rank < same.rank) Object.assign(same, { status, rank, off: rank >= 8 });
+      if (rank < same.rank) {
+        // The firmer row's details describe where things stand (eTown's
+        // "$3000 quote · first hold" over eTown Hall's "No fee discussed").
+        Object.assign(same, { status, rank, off: rank >= 8 });
+        for (const k of ["note", "next", "last", "link"] as const) if (r[k]) same[k] = r[k];
+      }
       for (const k of ["where", "fee", "note", "next", "last", "link"] as const) if (!same[k] && r[k]) same[k] = r[k];
       return;
     }

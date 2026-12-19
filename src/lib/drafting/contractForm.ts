@@ -10,7 +10,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export const FORMS_KEY = "contract_forms";
 export const PLACEHOLDER = /\[FORM LINK\]/i;
 
-export type Terms = { artist: string; venue: string; showDate: string; guarantee: number | null; contactName: string | null };
+// lodging: what the emails agreed ('none' or rooms × nights), null when the
+// thread never settled it. Contract Engine checks the venue's form against it
+// (src/review.js there); null sends the form to Anya for a look (Dec 19 2026).
+export type Lodging = "none" | { rooms: number; nights: number } | null;
+export type Terms = { artist: string; venue: string; showDate: string; guarantee: number | null; contactName: string | null; lodging?: Lodging };
+
+export function parseLodging(v: unknown): Lodging {
+  if (v == null) return null;
+  if (typeof v === "string") return /^(none|no|all[- ]inclusive)$/i.test(v.trim()) ? "none" : null;
+  const o = v as { rooms?: unknown; nights?: unknown };
+  const rooms = Number(o.rooms), nights = Number(o.nights ?? 1);
+  return Number.isInteger(rooms) && rooms > 0 && Number.isInteger(nights) && nights > 0 ? { rooms, nights } : null;
+}
 
 /** Replace the placeholder with a markdown link (the drafter's link format). */
 export function linkForm(body: string, url: string): string {
@@ -29,7 +41,7 @@ export function parseTerms(text: string, roster: string[]): Terms | null {
   const showDate = String(o.showDate ?? "");
   if (!artist || !/^\d{4}-\d{2}-\d{2}$/.test(showDate) || !String(o.venue ?? "").trim()) return null;
   const g = Number(String(o.guarantee ?? "").replace(/[$,\s]/g, ""));
-  return { artist, venue: String(o.venue).trim(), showDate, guarantee: Number.isFinite(g) && g > 0 ? g : null, contactName: o.contactName ? String(o.contactName).trim() : null };
+  return { artist, venue: String(o.venue).trim(), showDate, guarantee: Number.isFinite(g) && g > 0 ? g : null, contactName: o.contactName ? String(o.contactName).trim() : null, lodging: parseLodging(o.lodging) };
 }
 
 /** Create (or reuse) the agreement and return its venue-form URL. Throws with a short reason on failure. */
@@ -46,7 +58,8 @@ export async function formUrlFor(supabase: SupabaseClient, convId: string, terms
     headers: { "Content-Type": "application/json", Authorization: `Basic ${Buffer.from(`${user}:${pass}`).toString("base64")}` },
     // Forms are only created once Jayme says Yes on "Deals to decide"
     // (deals.ts), so the venue email (and its reminders) is safe again.
-    body: JSON.stringify({ artistName: terms.artist, venueName: terms.venue, showDate: terms.showDate, guarantee: terms.guarantee ?? undefined, venueEmail, venueContactName: terms.contactName ?? undefined }),
+    body: JSON.stringify({ artistName: terms.artist, venueName: terms.venue, showDate: terms.showDate, guarantee: terms.guarantee ?? undefined, venueEmail, venueContactName: terms.contactName ?? undefined,
+      ...(terms.lodging === "none" ? { lodging: "none" } : terms.lodging ? { lodgingRooms: terms.lodging.rooms, lodgingNights: terms.lodging.nights } : {}) }),
   });
   if (!res.ok) throw new Error(`Contract Engine ${res.status}`);
   const { venueUrl } = (await res.json()) as { venueUrl: string };

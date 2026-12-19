@@ -259,7 +259,7 @@ export async function draftOne(ctx: DrafterContext, c: any, mode: DraftMode, day
     // Acceptances: create the Contract Engine form and link it (contractForm.ts).
     if (PLACEHOLDER.test(body) && deal?.decision === "Yes") {
       try {
-        const termsOut = await ask(ctx, `${intro}${dealFor(c)}\n\nJayme is accepting this offer. Reply with only JSON: {"artist": exact roster name, "venue": venue or series name as the contract should show it, "showDate": "YYYY-MM-DD", "guarantee": number in dollars or null, "contactName": the booker's full name or null}. Use null for anything the thread doesn't state; never guess the date.`);
+        const termsOut = await ask(ctx, `${intro}${dealFor(c)}\n\nJayme is accepting this offer. Reply with only JSON: {"artist": exact roster name, "venue": venue or series name as the contract should show it, "showDate": "YYYY-MM-DD", "guarantee": number in dollars or null, "contactName": the booker's full name or null, "lodging": "none" if the agreed deal has no lodging (or is all-inclusive), {"rooms": n, "nights": n} if the emails agreed hotel rooms, or null if lodging was never settled}. Use null for anything the thread doesn't state; never guess the date or the lodging.`);
         const terms = parseTerms(termsOut, ROSTER);
         if (!terms) throw new Error("terms unclear");
         body = linkForm(body, await formUrlFor(ctx.supabase, c.id, terms, to));

@@ -10,7 +10,12 @@ describe("linkForm", () => {
 describe("parseTerms", () => {
   it("reads terms and normalizes artist and fee", () => {
     expect(parseTerms('```json\n{"artist":"amanda pascali","venue":"Christwood","showDate":"2027-01-23","guarantee":"$1,000","contactName":"Steven Buchholz"}\n```', R))
-      .toEqual({ artist: "Amanda Pascali", venue: "Christwood", showDate: "2027-01-23", guarantee: 1000, contactName: "Steven Buchholz" });
+      .toEqual({ artist: "Amanda Pascali", venue: "Christwood", showDate: "2027-01-23", guarantee: 1000, contactName: "Steven Buchholz", lodging: null });
+  });
+  it("reads agreed lodging", () => {
+    expect(parseTerms('{"artist":"Amanda Pascali","venue":"X","showDate":"2027-01-01","lodging":{"rooms":2,"nights":1}}', R)?.lodging).toEqual({ rooms: 2, nights: 1 });
+    expect(parseTerms('{"artist":"Amanda Pascali","venue":"X","showDate":"2027-01-01","lodging":"none"}', R)?.lodging).toBe("none");
+    expect(parseTerms('{"artist":"Amanda Pascali","venue":"X","showDate":"2027-01-01","lodging":{"rooms":"lots"}}', R)?.lodging).toBeNull();
   });
   it("refuses a missing date or unknown artist", () => {
     expect(parseTerms('{"artist":"Amanda Pascali","venue":"X","showDate":null}', R)).toBeNull();

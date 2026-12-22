@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { runReconcileTick } from "@/lib/reply/reconcile";
 import { recordHeartbeat } from "@/lib/health/heartbeat";
 import { runScheduledActions } from "@/lib/scheduled/actions";
+import { reportSentFormLinks } from "@/lib/contracts/linkSent";
 
 // Pure database work -- no Gmail calls, no LLM calls -- so this is fast
 // and nowhere near the 30s external-caller ceiling that constrains the
@@ -28,5 +29,13 @@ export async function POST(request: Request) {
   } catch (err) {
     scheduled = { error: err instanceof Error ? err.message : String(err) };
   }
-  return NextResponse.json({ ...(result as object), scheduled });
+  // Jayme's sent form links = his yes, recorded in Contract Engine (src/lib/contracts/linkSent.ts).
+  let formLinks: unknown;
+  try {
+    formLinks = await reportSentFormLinks(admin);
+    await recordHeartbeat(admin, "form-links", formLinks);
+  } catch (err) {
+    formLinks = { error: err instanceof Error ? err.message : String(err) };
+  }
+  return NextResponse.json({ ...(result as object), scheduled, formLinks });
 }
